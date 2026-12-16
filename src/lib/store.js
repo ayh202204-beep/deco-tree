@@ -59,3 +59,31 @@ export function setVerifiedFlag(code) {
   map[code] = Date.now();
   writeJson(LOCK_KEY, map);
 }
+
+/* ---------- 访客侧：我送出的祝福回执（treeCode -> [{ id, token, at }]) ---------- */
+const RECEIPT_KEY = 'deco_receipts';
+
+export function getReceipts(treeCode) {
+  return readJson(RECEIPT_KEY, {})[treeCode] || [];
+}
+
+export function saveReceipt(treeCode, id, token) {
+  const map = readJson(RECEIPT_KEY, {});
+  const list = (map[treeCode] || []).filter((r) => r.token !== token);
+  list.push({ id, token, at: Date.now() });
+  map[treeCode] = list.slice(-30);
+  writeJson(RECEIPT_KEY, map);
+}
+
+export function removeReceipt(treeCode, id) {
+  const map = readJson(RECEIPT_KEY, {});
+  map[treeCode] = (map[treeCode] || []).filter((r) => r.id !== id);
+  writeJson(RECEIPT_KEY, map);
+}
+
+// 本机种过的第一棵树：用于"留下我的树号，邀 TA 回访"
+export function getMyFirstTreeCode(excludeCode) {
+  const list = getMyTrees();
+  const hit = list.find((t) => /^\d{6}$/.test(t.code) && t.code !== excludeCode);
+  return hit ? hit.code : '';
+}

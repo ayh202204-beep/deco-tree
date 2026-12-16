@@ -60,6 +60,40 @@
           </button>
         </div>
 
+        <p class="field-label">冬夜皮肤</p>
+        <div class="theme-row">
+          <button
+            v-for="t in THEMES"
+            :key="t.id"
+            type="button"
+            class="theme-pick"
+            :class="{ active: theme === t.id }"
+            @click="theme = t.id"
+          >
+            <span class="theme-img" :style="{ backgroundImage: `url(${t.bg})` }"></span>
+            <span class="theme-name">{{ t.name }}</span>
+          </button>
+        </div>
+
+        <div class="field-row">
+          <label class="field-label" for="prompt">想问朋友们什么？<span class="opt">选填</span></label>
+          <span class="counter">{{ promptLength }}/60</span>
+        </div>
+        <textarea
+          id="prompt"
+          v-model="prompt"
+          class="input prompt-input"
+          rows="2"
+          maxlength="60"
+          placeholder="给朋友们一个具体的留言方向，留空则显示默认标题"
+        ></textarea>
+        <div class="preset-row">
+          <button v-for="p in PROMPT_PRESETS" :key="p" type="button" class="preset-chip" @click="prompt = p">
+            {{ p }}
+          </button>
+        </div>
+        <p class="field-hint">有具体话题，朋友们更容易下笔</p>
+
         <button class="primary-btn" type="button" :disabled="creating" @click="createTree">
           <span v-if="creating" class="btn-spinner"></span>
           {{ creating ? '正在种树…' : '一键种下圣诞树' }}
@@ -100,14 +134,19 @@ import { useRouter } from 'vue-router';
 import ToastHost from '../components/ToastHost.vue';
 import { api } from '../lib/api.js';
 import { TOPPERS } from '../lib/ornaments.js';
+import { PROMPT_PRESETS, THEMES } from '../lib/themes.js';
 import { getMyTrees, saveMyTree, saveOwnerToken } from '../lib/store.js';
 import { showToast } from '../lib/toast.js';
+import { computed } from 'vue';
 
 const router = useRouter();
 
 const ownerName = ref('');
 const passcode = ref('');
 const topperType = ref('snowman');
+const theme = ref('aurora');
+const prompt = ref('');
+const promptLength = computed(() => [...(prompt.value || '')].length);
 const creating = ref(false);
 
 const jumpCode = ref('');
@@ -140,7 +179,13 @@ async function createTree() {
   }
   creating.value = true;
   try {
-    const data = await api.createTree({ ownerName: name, passcode: passcode.value, topperType: topperType.value });
+    const data = await api.createTree({
+      ownerName: name,
+      passcode: passcode.value,
+      topperType: topperType.value,
+      theme: theme.value,
+      prompt: prompt.value.trim(),
+    });
     saveOwnerToken(data.treeCode, data.ownerToken);
     saveMyTree(data.tree);
     showToast(`种好啦！你的树号是 ${data.treeCode}`);
@@ -306,6 +351,91 @@ function goTree() {
   transform: scale(1.05);
 }
 .topper-pick.active .topper-name {
+  color: var(--warm);
+}
+
+.theme-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.theme-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.theme-img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 12px;
+  background-size: cover;
+  background-position: center 20%;
+  border: 2px solid rgba(255, 255, 255, 0.08);
+  transition: all 0.18s ease;
+}
+.theme-name {
+  font-size: 11px;
+  color: rgba(255, 244, 220, 0.55);
+}
+.theme-pick.active .theme-img {
+  border-color: var(--warm);
+  box-shadow: 0 0 20px rgba(255, 207, 122, 0.35);
+  transform: scale(1.03);
+}
+.theme-pick.active .theme-name {
+  color: var(--warm);
+}
+.field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.field-row .field-label {
+  margin-bottom: 8px;
+}
+.opt {
+  margin-left: 6px;
+  font-size: 11px;
+  color: rgba(255, 244, 220, 0.4);
+}
+.counter {
+  font-size: 12px;
+  color: rgba(255, 244, 220, 0.5);
+  font-variant-numeric: tabular-nums;
+}
+.prompt-input {
+  resize: none;
+  line-height: 1.5;
+  min-height: 68px;
+  font-size: 15px;
+}
+.preset-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px 2px 4px;
+  margin: 0 -2px;
+  scrollbar-width: none;
+}
+.preset-row::-webkit-scrollbar {
+  display: none;
+}
+.preset-chip {
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--cream-dim);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.preset-chip:active {
+  background: rgba(255, 207, 122, 0.18);
+  border-color: rgba(255, 207, 122, 0.6);
   color: var(--warm);
 }
 

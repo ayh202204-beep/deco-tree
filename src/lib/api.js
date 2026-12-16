@@ -49,29 +49,39 @@ export const api = {
     request('DELETE', `/api/trees/${encodeURIComponent(code)}/messages/${id}`, { token }),
   updateTree: (code, payload, token) =>
     request('PATCH', `/api/trees/${encodeURIComponent(code)}`, { body: payload, token }),
+  // 树主拆信后贴贴纸 / 写回信
+  replyMessage: (code, id, payload, token) =>
+    request('POST', `/api/trees/${encodeURIComponent(code)}/messages/${id}/reply`, { body: payload, token }),
+  // 发送者用本地保存的回执令牌查询树主是否回应
+  checkReceipts: (code, tokens) =>
+    request('POST', `/api/trees/${encodeURIComponent(code)}/receipts`, { body: { tokens } }),
 
   // 上传祝福图片（multipart，单张 ≤5MB）
-  async uploadImage(code, file) {
-    const fd = new FormData();
-    fd.append('image', file);
-    let res;
-    try {
-      res = await fetch(`/api/trees/${encodeURIComponent(code)}/uploads`, {
-        method: 'POST',
-        body: fd,
-      });
-    } catch {
-      throw new ApiError('网络开小差了，检查一下网络再试', 0);
-    }
-    let data = null;
-    try {
-      data = await res.json();
-    } catch {
-      /* 非 JSON */
-    }
-    if (!res.ok || data?.ok === false) {
-      throw new ApiError(data?.error || `上传失败（${res.status}）`, res.status);
-    }
-    return data;
-  },
+  uploadImage: (code, file) => uploadMedia(code, file, ''),
+  // 上传语音祝福（kind=voice，≤5MB）
+  uploadVoice: (code, file) => uploadMedia(code, file, '?kind=voice'),
 };
+
+async function uploadMedia(code, file, query) {
+  const fd = new FormData();
+  fd.append('file', file);
+  let res;
+  try {
+    res = await fetch(`/api/trees/${encodeURIComponent(code)}/uploads${query}`, {
+      method: 'POST',
+      body: fd,
+    });
+  } catch {
+    throw new ApiError('网络开小差了，检查一下网络再试', 0);
+  }
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    /* 非 JSON */
+  }
+  if (!res.ok || data?.ok === false) {
+    throw new ApiError(data?.error || `上传失败（${res.status}）`, res.status);
+  }
+  return data;
+}

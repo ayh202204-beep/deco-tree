@@ -138,3 +138,36 @@ html.modal-open body {
     background-position: 200% 0;
   }
 }
+
+/* ============ 信纸主题（拆信卡片 / 写祝福预览共用） ============ */
+.paper-kraft {
+  --paper-bg: linear-gradient(180deg, #f3e2c4 0%, #e6cfa8 100%);
+  --paper-ink: #4a3220;
+  --paper-sub: rgba(74, 50, 32, 0.62);
+  --paper-line: rgba(120, 84, 48, 0.18);
+  --paper-font: var(--font-serif);
+}
+.paper-snow {
+  --paper-bg: linear-gradient(180deg, #f4f8ff 0%, #d9e6f8 100%);
+  --paper-ink: #1f3358;
+  --paper-sub: rgba(31, 51, 88, 0.6);
+  --paper-line: rgba(70, 100, 150, 0.16);
+  --paper-font: var(--font-sans);
+}
+.paper-plaid {
+  --paper-bg:
+    repeating-linear-gradient(0deg, rgba(178, 34, 52, 0.08) 0 18px, transparent 18px 36px),
+    repeating-linear-gradient(90deg, rgba(28, 92, 60, 0.1) 0 18px, transparent 18px 36px),
+    linear-gradient(180deg, #fbf1e4 0%, #f1dfc8 100%);
+  --paper-ink: #4b2a1e;
+  --paper-sub: rgba(75, 42, 30, 0.62);
+  --paper-line: rgba(120, 50, 40, 0.18);
+  --paper-font: var(--font-serif);
+}
+.paper-polaroid {
+  --paper-bg: linear-gradient(180deg, #ffffff 0%, #f7f5f0 100%);
+  --paper-ink: #2b2b2b;
+  --paper-sub: rgba(43, 43, 43, 0.55);
+  --paper-line: rgba(0, 0, 0, 0.08);
+  --paper-font: var(--font-sans);
+}

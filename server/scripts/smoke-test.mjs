@@ -182,7 +182,7 @@ const png = Buffer.from(
 );
 async function upload(file, filename, type) {
   const fd = new FormData();
-  fd.append('image', new Blob([file], { type }), filename);
+  fd.append('file', new Blob([file], { type }), filename);
   const res = await fetch(`${BASE}/api/trees/${treeCode}/uploads`, {
     method: 'POST',
     body: fd,
@@ -235,6 +235,118 @@ const newTokenPatch = await api('PATCH', `/api/trees/${treeCode}`, { token: rota
 check('新 token 可继续管理树', newTokenPatch.status === 200, `${newTokenPatch.status}`);
 const verifyNew = await api('POST', `/api/trees/${treeCode}/verify`, { body: { passcode: '8899' } });
 check('新口令可找回且返回轮换后的 token', verifyNew.status === 200 && verifyNew.body?.ownerToken === rotatedToken, `${verifyNew.status}`);
+
+// 7.7 互动玩法：话题 / 皮肤 / 信纸 / 点歌 / 语音 / 串门 / 回信回执
+const featCreated = await api('POST', '/api/trees', {
+  body: { ownerName: '玩法测试', passcode: '1234', prompt: '2026 年你对我印象最深的一件事是？', theme: 'hearth' },
+  headers: { 'x-forwarded-for': uniqueIp() },
+});
+check(
+  '建树可带自定义提问与冬夜皮肤',
+  featCreated.status === 201 && featCreated.body?.tree?.prompt === '2026 年你对我印象最深的一件事是？' && featCreated.body?.tree?.theme === 'hearth',
+  JSON.stringify(featCreated.body?.tree)
+);
+const featCode = featCreated.body?.treeCode;
+const featToken = featCreated.body?.ownerToken;
+const featTree = await api('GET', `/api/trees/${featCode}`);
+check('查树返回 prompt / theme', featTree.body?.tree?.prompt && featTree.body?.tree?.theme === 'hearth', JSON.stringify(featTree.body?.tree));
+
+const patchPrompt = await api('PATCH', `/api/trees/${featCode}`, { token: featToken, body: { prompt: '匿名夸我一句', theme: 'dusk' } });
+check('树主可改提问与皮肤', patchPrompt.status === 200 && patchPrompt.body?.tree?.theme === 'dusk' && patchPrompt.body?.tree?.prompt === '匿名夸我一句', JSON.stringify(patchPrompt.body));
+const patchBadTheme = await api('PATCH', `/api/trees/${featCode}`, { token: featToken, body: { theme: 'neon' } });
+check('非法皮肤返回 400', patchBadTheme.status === 400, `${patchBadTheme.status}`);
+const patchTooLong = await api('PATCH', `/api/trees/${featCode}`, { token: featToken, body: { prompt: '问'.repeat(80) } });
+check('提问超过 60 字被截断', patchTooLong.status === 200 && [...patchTooLong.body?.tree?.prompt].length === 60, patchTooLong.body?.tree?.prompt?.length);
+
+async function uploadVoice(buf, filename, type) {
+  const fd = new FormData();
+  fd.append('file', new Blob([buf], { type }), filename);
+  const res = await fetch(`${BASE}/api/trees/${featCode}/uploads?kind=voice`, {
+    method: 'POST',
+    body: fd,
+    headers: { 'x-forwarded-for': uniqueIp() },
+  });
+  let json = null;
+  try {
+    json = await res.json();
+  } catch {
+    /* 非 JSON */
+  }
+  return { status: res.status, body: json };
+}
+const webm = Buffer.concat([Buffer.from('1a45dfa3', 'hex'), Buffer.alloc(64)]);
+const voiceOk = await uploadVoice(webm, 'v.webm', 'audio/webm');
+check('上传语音返回 201', voiceOk.status === 201 && /^\/uploads\/[a-f0-9]{32}\.webm$/.test(voiceOk.body?.url || ''), JSON.stringify(voiceOk.body));
+const voiceBad = await uploadVoice(Buffer.from('not-audio'), 'v.webm', 'audio/webm');
+check('伪装语音被文件头校验拦截', voiceBad.status === 400, `${voiceBad.status}`);
+const voiceWrongType = await uploadVoice(webm, 'v.webm', 'image/png');
+check('语音接口拒绝非音频 MIME', voiceWrongType.status === 400, `${voiceWrongType.status}`);
+
+const mFull = await api('POST', `/api/trees/${featCode}/messages`, {
+  body: {
+    slotIndex: 0,
+    senderName: '点歌人',
+    ornamentType: 'gift',
+    paper: 'snow',
+    content: '',
+    song: { title: '晴天', artist: '周杰伦', lyric: '故事的小黄花' },
+    voiceUrl: voiceOk.body.url,
+    fromTree: rlCode,
+  },
+  headers: { 'x-forwarded-for': uniqueIp() },
+});
+check(
+  '点歌 + 语音 + 留树号可不写正文挂祝福',
+  mFull.status === 201 && mFull.body?.message?.song?.title === '晴天' && mFull.body?.message?.fromTree === rlCode && mFull.body?.message?.paper === 'snow',
+  JSON.stringify(mFull.body)
+);
+const receipt = mFull.body?.receiptToken;
+check('返回 32 位回执令牌', /^[a-f0-9]{32}$/.test(receipt || ''), String(receipt));
+
+const mAnonFrom = await api('POST', `/api/trees/${featCode}/messages`, {
+  body: { slotIndex: 1, senderName: 'x', ornamentType: 'ball', content: '匿名的我', anonymous: true, fromTree: rlCode },
+  headers: { 'x-forwarded-for': uniqueIp() },
+});
+check('匿名祝福不保存串门树号', mAnonFrom.status === 201 && !mAnonFrom.body?.message?.fromTree, JSON.stringify(mAnonFrom.body));
+
+const mBadPaper = await api('POST', `/api/trees/${featCode}/messages`, {
+  body: { slotIndex: 2, senderName: 'x', ornamentType: 'ball', content: 'hi', paper: 'gold' },
+  headers: { 'x-forwarded-for': uniqueIp() },
+});
+check('非法信纸回退为默认 kraft', mBadPaper.status === 201 && mBadPaper.body?.message?.paper === 'kraft', JSON.stringify(mBadPaper.body?.message?.paper));
+const mBadVoice = await api('POST', `/api/trees/${featCode}/messages`, {
+  body: { slotIndex: 3, senderName: 'x', ornamentType: 'ball', content: 'hi', voiceUrl: '/uploads/../../etc/passwd' },
+  headers: { 'x-forwarded-for': uniqueIp() },
+});
+check('非法语音地址返回 400', mBadVoice.status === 400, `${mBadVoice.status}`);
+const mEmpty = await api('POST', `/api/trees/${featCode}/messages`, {
+  body: { slotIndex: 3, senderName: 'x', ornamentType: 'ball', content: '' },
+  headers: { 'x-forwarded-for': uniqueIp() },
+});
+check('完全空白返回 400', mEmpty.status === 400, `${mEmpty.status}`);
+
+const featLocked = await api('GET', `/api/trees/${featCode}`, { token: featToken });
+const featMsg = featLocked.body?.messages?.find((m) => m.slotIndex === 0);
+check(
+  '未解锁时树主也拿不到点歌 / 语音 / 正文',
+  featMsg && !('song' in featMsg) && !('voiceUrl' in featMsg) && !('content' in featMsg) && featMsg.hasSong === true && featMsg.hasVoice === true && featMsg.fromTree === rlCode && featMsg.paper === 'snow',
+  JSON.stringify(featMsg)
+);
+
+const rcBefore = await api('POST', `/api/trees/${featCode}/receipts`, { body: { tokens: [receipt, 'nope'] } });
+const rcItem = rcBefore.body?.receipts?.[0];
+check(
+  '未解锁时回执只返回自己的祝福，不返回树主回应',
+  rcBefore.body?.receipts?.length === 1 && rcItem?.replied === false && !('reply' in rcItem) && rcItem?.song?.title === '晴天' && rcItem?.voiceUrl === voiceOk.body.url,
+  JSON.stringify(rcBefore.body)
+);
+const rcBad = await api('POST', `/api/trees/${featCode}/receipts`, { body: { tokens: 'not-array' } });
+check('回执参数不合法返回空列表', rcBad.status === 200 && rcBad.body?.receipts?.length === 0);
+
+const replyNoAuth = await api('POST', `/api/trees/${featCode}/messages/${mFull.body.message.id}/reply`, { body: { reaction: 'hug' } });
+check('非树主回信返回 403', replyNoAuth.status === 403, `${replyNoAuth.status}`);
+const replyLocked = await api('POST', `/api/trees/${featCode}/messages/${mFull.body.message.id}/reply`, { token: featToken, body: { reaction: 'hug' } });
+check('未解锁时树主不能回信', replyLocked.status === 423, `${replyLocked.status}`);
 
 // 8. 异常路径
 const notFound = await api('GET', '/api/trees/000000');

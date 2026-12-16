@@ -13,6 +13,11 @@
           </header>
 
           <div class="sheet-body">
+            <div v-if="prompt" class="prompt-box">
+              <span class="prompt-tag">TA 想问</span>
+              <p class="prompt-text">{{ prompt }}</p>
+            </div>
+
             <section class="field">
               <label class="field-label">挑一个挂件</label>
               <div class="orn-row">
@@ -26,6 +31,23 @@
                 >
                   <span class="orn-pick-img"><img :src="o.art" :alt="o.name" /></span>
                   <span class="orn-pick-name">{{ o.name }}</span>
+                </button>
+              </div>
+            </section>
+
+            <section class="field">
+              <span class="field-label">信纸皮肤 · 拆开时的样子</span>
+              <div class="paper-row">
+                <button
+                  v-for="p in PAPERS"
+                  :key="p.id"
+                  type="button"
+                  class="paper-pick"
+                  :class="{ active: paper === p.id }"
+                  @click="paper = p.id"
+                >
+                  <span class="paper-swatch" :class="`paper-${p.id}`">Aa</span>
+                  <span class="paper-name">{{ p.name }}</span>
                 </button>
               </div>
             </section>
@@ -126,6 +148,66 @@
               <p v-if="imgError" class="img-error">{{ imgError }}</p>
             </section>
 
+            <section class="field">
+              <button type="button" class="extra-toggle" :class="{ open: songOpen }" @click="songOpen = !songOpen">
+                <span class="extra-ico">🎵</span>
+                <span class="extra-text">送 TA 一首歌</span>
+                <span class="extra-hint">{{ songTitle ? songTitle : '选填' }}</span>
+                <span class="extra-arrow">{{ songOpen ? '−' : '+' }}</span>
+              </button>
+              <div v-if="songOpen" class="extra-panel">
+                <input v-model="songTitle" class="text-input extra-input" type="text" maxlength="60" placeholder="歌名，例：晴天" />
+                <input v-model="songArtist" class="text-input extra-input" type="text" maxlength="40" placeholder="歌手（选填）" />
+                <textarea
+                  v-model="songLyric"
+                  class="text-input extra-input extra-lyric"
+                  rows="2"
+                  maxlength="200"
+                  placeholder="最想送给 TA 的一句歌词（选填）"
+                ></textarea>
+              </div>
+            </section>
+
+            <section v-if="voiceSupported" class="field">
+              <button type="button" class="extra-toggle" :class="{ open: voiceOpen }" @click="toggleVoice">
+                <span class="extra-ico">🎙️</span>
+                <span class="extra-text">录一段语音</span>
+                <span class="extra-hint">{{ voiceHint }}</span>
+                <span class="extra-arrow">{{ voiceOpen ? '−' : '+' }}</span>
+              </button>
+              <div v-if="voiceOpen" class="extra-panel voice-panel">
+                <template v-if="voice.state === 'done'">
+                  <audio :src="voice.url" controls class="voice-player"></audio>
+                  <button type="button" class="voice-redo" @click="clearVoice">重新录制</button>
+                </template>
+                <template v-else>
+                  <button
+                    type="button"
+                    class="voice-btn"
+                    :class="{ recording: voice.state === 'recording' }"
+                    @click="voice.state === 'recording' ? stopRecording() : startRecording()"
+                  >
+                    <span class="voice-dot"></span>
+                    {{ voice.state === 'recording' ? `录音中 ${voice.seconds}s · 点击停止` : '点击开始录音' }}
+                  </button>
+                  <p class="field-hint-sm">最多 {{ voiceMaxSec }} 秒，平安夜拆信时才能听到</p>
+                </template>
+                <p v-if="voice.error" class="img-error">{{ voice.error }}</p>
+              </div>
+            </section>
+
+            <section v-if="myTreeCode" class="field">
+              <label class="visit-check">
+                <input v-model="fromTree" type="checkbox" />
+                <span>留下我的树号 {{ myTreeCode }}，邀 TA 回访</span>
+              </label>
+            </section>
+
+            <p v-if="prompt && !content.trim()" class="lock-note prompt-note">
+              <span class="lock-ico">💡</span>
+              不知道写什么？试着回答 TA 的问题吧
+            </p>
+
             <p class="lock-note">
               <span class="lock-ico">🔒</span>
               留言先保密，平安夜 20:00 树主才能拆开
@@ -145,6 +227,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { ORNAMENTS } from '../lib/ornaments.js';
+import { PAPERS } from '../lib/papers.js';
 
 const MAX_IMAGES = 3;
 const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
@@ -164,7 +247,12 @@ const props = defineProps({
   modelValue: { type: Boolean, default: false },
   slotIndex: { type: Number, default: 0 },
   maxLength: { type: Number, default: 2000 },
+  voiceMaxSec: { type: Number, default: 30 },
   submitting: { type: Boolean, default: false },
+  // 树主的自定义提问（为空则不显示）
+  prompt: { type: String, default: '' },
+  // 本机种过的树号：有则允许访客留下树号邀回访
+  myTreeCode: { type: String, default: '' },
 });
 
 const emit = defineEmits(['update:modelValue', 'submit']);
@@ -178,12 +266,122 @@ const fileInputRef = ref(null);
 const images = ref([]);
 const imgError = ref('');
 
+/* ---------- 信纸 / 点歌 ---------- */
+const paper = ref('kraft');
+const songOpen = ref(false);
+const songTitle = ref('');
+const songArtist = ref('');
+const songLyric = ref('');
+
+/* ---------- 语音 ---------- */
+const voiceSupported =
+  typeof navigator !== 'undefined' &&
+  Boolean(navigator.mediaDevices?.getUserMedia) &&
+  typeof window !== 'undefined' &&
+  typeof window.MediaRecorder === 'function';
+const voiceOpen = ref(false);
+const voice = reactive({ state: 'idle', url: '', blob: null, seconds: 0, error: '' });
+let mediaRecorder = null;
+let mediaStream = null;
+let voiceTimer = 0;
+const voiceHint = computed(() => {
+  if (voice.state === 'done') return '已录好';
+  if (voice.state === 'recording') return `录音中 ${voice.seconds}s`;
+  return '选填';
+});
+
+function toggleVoice() {
+  voiceOpen.value = !voiceOpen.value;
+  if (!voiceOpen.value && voice.state === 'recording') stopRecording();
+}
+
+function pickMime() {
+  const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+  for (const m of candidates) {
+    if (window.MediaRecorder.isTypeSupported(m)) return m;
+  }
+  return '';
+}
+
+async function startRecording() {
+  if (voice.state === 'recording' || voice.state === 'done') return;
+  voice.error = '';
+  try {
+    mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mime = pickMime();
+    mediaRecorder = new window.MediaRecorder(mediaStream, mime ? { mimeType: mime } : undefined);
+    const chunks = [];
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data && e.data.size) chunks.push(e.data);
+    };
+    mediaRecorder.onstop = () => {
+      clearInterval(voiceTimer);
+      releaseStream();
+      if (!chunks.length) {
+        voice.state = 'idle';
+        voice.error = '没有录到声音，再试一次';
+        return;
+      }
+      const type = mediaRecorder.mimeType || mime || 'audio/webm';
+      voice.blob = new Blob(chunks, { type });
+      voice.url = URL.createObjectURL(voice.blob);
+      voice.state = 'done';
+    };
+    mediaRecorder.onerror = () => {
+      releaseStream();
+      voice.state = 'idle';
+      voice.error = '录音失败，请检查麦克风权限';
+    };
+    mediaRecorder.start(250);
+    voice.state = 'recording';
+    voice.seconds = 0;
+    voiceTimer = setInterval(() => {
+      voice.seconds += 1;
+      if (voice.seconds >= props.voiceMaxSec) stopRecording();
+    }, 1000);
+  } catch (err) {
+    releaseStream();
+    voice.error = err?.name === 'NotAllowedError' ? '没有拿到麦克风权限，请在浏览器设置里允许' : '当前设备不支持录音';
+  }
+}
+
+function stopRecording() {
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+  else {
+    clearInterval(voiceTimer);
+    releaseStream();
+    voice.state = 'idle';
+  }
+}
+
+function releaseStream() {
+  clearInterval(voiceTimer);
+  if (mediaStream) {
+    for (const track of mediaStream.tracks) track.stop();
+  }
+  mediaStream = null;
+  mediaRecorder = null;
+}
+
+function clearVoice() {
+  if (voice.url) URL.revokeObjectURL(voice.url);
+  voice.state = 'idle';
+  voice.url = '';
+  voice.blob = null;
+  voice.seconds = 0;
+  voice.error = '';
+}
+
+/* ---------- 串门 ---------- */
+const fromTree = ref(false);
+
 const slotNo = computed(() => props.slotIndex + 1);
 const contentLength = computed(() => [...(content.value || '')].length);
+const hasSong = computed(() => Boolean(songTitle.value.trim()));
 const canSubmit = computed(
   () =>
     (anonymous.value || Boolean(senderName.value.trim())) &&
-    (Boolean(content.value.trim()) || images.value.length > 0)
+    (Boolean(content.value.trim()) || images.value.length > 0 || hasSong.value || Boolean(voice.blob))
 );
 
 function appendPhrase(phrase) {
@@ -304,6 +502,14 @@ watch(
       anonymous.value = false;
       content.value = '';
       clearImages();
+      paper.value = 'kraft';
+      songOpen.value = false;
+      songTitle.value = '';
+      songArtist.value = '';
+      songLyric.value = '';
+      clearVoice();
+      voiceOpen.value = false;
+      fromTree.value = false;
       try {
         senderName.value = localStorage.getItem('deco_sender_name') || '';
       } catch {
@@ -326,6 +532,8 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', onKeydown);
   unbindViewport();
   clearImages();
+  releaseStream();
+  if (voice.url) URL.revokeObjectURL(voice.url);
   if (props.modelValue) unlockPage();
 });
 
@@ -343,6 +551,13 @@ function handleSubmit() {
     ornamentType: ornamentType.value,
     content: content.value.trim(),
     imageFiles: images.value.map((i) => i.file),
+    paper: paper.value,
+    song: hasSong.value
+      ? { title: songTitle.value.trim(), artist: songArtist.value.trim(), lyric: songLyric.value.trim() }
+      : null,
+    // 语音 Blob 交给父组件上传，扩展名由 MIME 决定
+    voiceBlob: voice.blob || null,
+    fromTree: fromTree.value && !anonymous.value ? props.myTreeCode : '',
   };
   if (!anonymous.value) {
     try {
@@ -652,6 +867,203 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
   resize: none;
   line-height: 1.6;
   min-height: 96px;
+}
+
+/* ---------- 树主提问 ---------- */
+.prompt-box {
+  position: relative;
+  margin: 0 0 14px;
+  padding: 12px 14px 12px 16px;
+  border-radius: 16px;
+  background: rgba(255, 207, 122, 0.1);
+  border: 1px solid rgba(255, 207, 122, 0.3);
+}
+.prompt-tag {
+  position: absolute;
+  left: 12px;
+  top: -9px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--warm);
+  color: #3a1d08;
+  font-weight: 700;
+}
+.prompt-text {
+  margin: 4px 0 0;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--cream);
+}
+
+/* ---------- 信纸皮肤 ---------- */
+.paper-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.paper-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+.paper-swatch {
+  width: 100%;
+  height: 46px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--paper-bg);
+  color: var(--paper-ink);
+  font-family: var(--paper-font);
+  font-size: 15px;
+  border: 2px solid transparent;
+  transition: all 0.16s ease;
+}
+.paper-name {
+  font-size: 11px;
+  color: rgba(255, 244, 220, 0.55);
+}
+.paper-pick.active .paper-swatch {
+  border-color: var(--warm);
+  box-shadow: 0 0 14px rgba(255, 207, 122, 0.4);
+  transform: scale(1.03);
+}
+.paper-pick.active .paper-name {
+  color: var(--warm);
+}
+
+/* ---------- 选填扩展：点歌 / 语音 ---------- */
+.extra-toggle {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--cream);
+  font-size: 14px;
+}
+.extra-toggle.open {
+  border-color: rgba(255, 207, 122, 0.5);
+  background: rgba(255, 207, 122, 0.08);
+}
+.extra-ico {
+  font-size: 16px;
+}
+.extra-text {
+  flex: none;
+}
+.extra-hint {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  font-size: 12px;
+  color: rgba(255, 244, 220, 0.45);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.extra-arrow {
+  font-size: 18px;
+  color: var(--warm);
+  line-height: 1;
+}
+.extra-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+}
+.extra-input {
+  font-size: 15px;
+  padding: 10px 12px;
+}
+.extra-lyric {
+  min-height: 60px;
+  resize: none;
+}
+.voice-panel {
+  align-items: stretch;
+}
+.voice-btn {
+  height: 48px;
+  border-radius: 24px;
+  background: rgba(214, 58, 47, 0.18);
+  border: 1px solid rgba(214, 58, 47, 0.45);
+  color: #ffcfc8;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.voice-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff7a6a;
+  box-shadow: 0 0 10px #ff7a6a;
+}
+.voice-btn.recording .voice-dot {
+  animation: pulse 0.9s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    transform: scale(1.6);
+    opacity: 0.6;
+  }
+}
+.voice-player {
+  width: 100%;
+  height: 40px;
+}
+.voice-redo {
+  height: 36px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--cream-dim);
+  font-size: 13px;
+}
+.field-hint-sm {
+  margin: 0;
+  font-size: 11px;
+  color: rgba(255, 244, 220, 0.45);
+  text-align: center;
+}
+.prompt-note {
+  margin-top: -4px;
+}
+
+/* ---------- 串门 ---------- */
+.visit-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  font-size: 13px;
+  color: var(--cream-dim);
+  cursor: pointer;
+}
+.visit-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--warm);
+  margin: 0;
+  flex: none;
 }
 
 .lock-note {

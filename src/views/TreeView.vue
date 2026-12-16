@@ -1,9 +1,21 @@
 <template>
   <div class="viewport">
-    <div ref="stageRef" class="stage" :style="{ '--u': `${u}px` }">
+    <div
+      ref="stageRef"
+      class="stage"
+      :class="[`theme-${theme.id}`, { 'is-full': litLevel >= 3, 'is-unlocked': unlockedNow }]"
+      :style="{ '--u': `${u}px` }"
+    >
       <!-- 图层 1：冬夜背景 + Canvas 飘雪 -->
-      <img class="layer-bg" src="/art/bg.svg" alt="" draggable="false" />
+      <img class="layer-bg" :src="theme.bg" alt="" draggable="false" />
       <SnowCanvas />
+      <!-- 到点亮灯：随挂件数量逐层点亮；满 15 个触发流星 -->
+      <div v-if="ready" class="lights" :data-level="litLevel" aria-hidden="true">
+        <span v-for="(b, i) in LIGHTS" :key="i" class="bulb" :style="{ left: b[0] + '%', top: b[1] + '%' }"></span>
+        <span v-if="litLevel >= 3" class="meteor"></span>
+        <span v-if="litLevel >= 3" class="meteor m2"></span>
+      </div>
+      <Fireworks v-if="fireworksOn" @done="fireworksOn = false" />
 
       <div class="frame">
         <!-- 图层 2 / 3：雪松树身 + 树顶挂件（相对树身容器定位，适配任意全面屏比例） -->
@@ -11,7 +23,7 @@
           <img class="layer-tree" src="/tree.png" alt="" draggable="false" />
           <img class="layer-topper" :src="topper.art" alt="" draggable="false" />
 
-          <!-- 20 个树身槽位 -->
+          <!-- 15 个树身槽位 -->
           <template v-if="ready">
             <button
               v-for="slot in SLOTS"
@@ -19,12 +31,13 @@
               type="button"
               class="slot"
               :style="{ left: `${slot.xt}%`, top: `${slot.yt}%` }"
-              :aria-label="msgAt(slot.index) ? `${msgAt(slot.index).senderName} 挂的祝福` : `第 ${slot.index + 1} 个空位，挂个祝福`"
+              :aria-label="slotLabel(slot)"
               @click="onSlotClick(slot)"
             >
               <template v-if="msgAt(slot.index)">
                 <span class="occupant">
                   <img :src="getOrnament(msgAt(slot.index).ornamentType).art" alt="" draggable="false" />
+                  <span v-if="isReplied(msgAt(slot.index))" class="occupant-replied" title="TA 已拆开并回复了你">✉</span>
                 </span>
                 <span class="occupant-name">{{ msgAt(slot.index).senderName }}</span>
               </template>
@@ -55,14 +68,25 @@
         <span></span><span></span><span></span>
       </button>
 
-      <div class="title">
-        <h1>来给我的圣诞树<br />挂个祝福吧</h1>
-        <div class="lock-pill">
-          <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <div class="title" :class="{ 'has-prompt': tree.prompt }">
+        <h1 v-if="tree.prompt">{{ tree.prompt }}</h1>
+        <h1 v-else>来给我的圣诞树<br />挂个祝福吧</h1>
+        <div class="lock-pill" :class="{ open: unlockedNow }">
+          <svg v-if="!unlockedNow" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <rect x="5" y="11" width="14" height="10" rx="2.5" />
             <path d="M8 11V8a4 4 0 0 1 8 0v3" />
           </svg>
-          平安夜 20:00 一起拆开
+          <svg v-else viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <rect x="5" y="11" width="14" height="10" rx="2.5" />
+            <path d="M8 11V8a4 4 0 0 1 8 0" />
+          </svg>
+          <span v-if="unlockedNow">{{ isOwner ? '祝福已拆开，慢慢看吧' : '平安夜已到，树主正在拆信' }}</span>
+          <span v-else-if="countdown.days > 0">{{ countdown.text }} 一起拆开</span>
+          <span v-else>还有 {{ countdown.text }} 拆开</span>
+        </div>
+        <div class="lit-pill">
+          <span class="lit-spark" :class="{ on: litLevel > 0 }">✦</span>
+          彩灯 {{ messages.length }}/{{ slotCount }} · {{ LIT_LEVELS[litLevel] }}
         </div>
       </div>
 
@@ -75,7 +99,7 @@
             <circle cx="8.5" cy="9.5" r="1.6" />
             <path d="M21 15l-5-5-8 8" />
           </svg>
-          生成分享海报
+          {{ unlockedNow ? '生成拆信报告' : '生成分享海报' }}
         </button>
         <!-- 访客：主按钮直接挂祝福 -->
         <button v-else class="poster-btn" type="button" @click="guestGreet">
@@ -92,10 +116,13 @@
               <span class="dot"></span>
               {{ unlockedNow ? `拆信 · 已挂 ${messages.length}/${slotCount}` : `拆信 · ${countdownShort}` }}
             </button>
-            <button class="sub-btn" type="button" @click="openTopperModal">换树顶</button>
+            <button class="sub-btn" type="button" @click="openDecorModal">布置树</button>
             <button class="sub-btn" type="button" @click="openPasscodeModal">管理口令</button>
           </template>
           <template v-else>
+            <button v-if="myReplied.length" class="sub-btn highlight" type="button" @click="receiptVisible = true">
+              ✉ TA 回复了你
+            </button>
             <router-link class="sub-btn" to="/">我也要种一棵树</router-link>
             <button class="sub-btn" type="button" @click="posterVisible = true">生成海报</button>
           </template>
@@ -120,7 +147,10 @@
       v-model="writeVisible"
       :slot-index="writeSlot"
       :max-length="maxLength"
+      :voice-max-sec="voiceMaxSec"
       :submitting="submitting"
+      :prompt="tree.prompt"
+      :my-tree-code="myTreeCode"
       @submit="submitMessage"
     />
 
@@ -130,12 +160,18 @@
       :messages="messages"
       :unlocked="unlockedNow && isOwner"
       :countdown-text="countdown.text"
+      :owner-name="tree.ownerName"
       @close="lettersVisible = false"
       @delete="deleteMessage"
+      @reply="replyMessage"
     />
 
-    <!-- 海报弹窗 -->
-    <PosterModal :visible="posterVisible" :tree="tree" :messages="messages" @close="posterVisible = false" />
+    <!-- 分享海报 / 平安夜后的拆信报告 -->
+    <ReportModal v-if="isOwner && unlockedNow" :visible="posterVisible" :tree="tree" :messages="messages" @close="posterVisible = false" />
+    <PosterModal v-else :visible="posterVisible && !unlockedNow" :tree="tree" :messages="messages" @close="posterVisible = false" />
+
+    <!-- 访客回执：TA 回复了我的祝福 -->
+    <ReceiptModal :visible="receiptVisible" :receipts="myReceipts" :owner-name="tree.ownerName" @close="receiptVisible = false" />
 
     <!-- 送祝福：输入 6 位树号 -->
     <teleport to="body">
@@ -188,29 +224,61 @@
         </div>
       </transition>
 
-      <!-- 换树顶 -->
+      <!-- 布置树：树顶 / 冬夜皮肤 / 提问 -->
       <transition name="fade">
-        <div v-if="topperVisible" class="modal-mask" @click.self="topperVisible = false">
-          <div class="modal-card">
+        <div v-if="decorVisible" class="modal-mask modal-scroll" @click.self="decorVisible = false">
+          <div class="modal-card decor-card">
             <p class="modal-eyebrow">树主专属</p>
-            <h3 class="modal-title">换一个树顶挂件</h3>
+            <h3 class="modal-title">布置我的圣诞树</h3>
+
+            <p class="decor-label">树顶挂件</p>
             <div class="topper-grid">
               <button
                 v-for="t in TOPPERS"
                 :key="t.id"
                 type="button"
                 class="topper-opt"
-                :class="{ active: topperDraft === t.id }"
-                @click="topperDraft = t.id"
+                :class="{ active: decorDraft.topperType === t.id }"
+                @click="decorDraft.topperType = t.id"
               >
                 <img :src="t.art" :alt="t.name" />
                 <span>{{ t.name }}</span>
               </button>
             </div>
-            <button class="modal-primary" type="button" :disabled="savingTopper" @click="saveTopper">
-              {{ savingTopper ? '保存中…' : '保存树顶' }}
+
+            <p class="decor-label">冬夜皮肤</p>
+            <div class="theme-grid">
+              <button
+                v-for="t in THEMES"
+                :key="t.id"
+                type="button"
+                class="theme-opt"
+                :class="{ active: decorDraft.theme === t.id }"
+                @click="decorDraft.theme = t.id"
+              >
+                <span class="theme-thumb" :style="{ backgroundImage: `url(${t.bg})` }"></span>
+                <span>{{ t.name }}</span>
+              </button>
+            </div>
+
+            <p class="decor-label">想问朋友们什么？<span class="decor-hint">{{ [...decorDraft.prompt].length }}/60</span></p>
+            <textarea
+              v-model="decorDraft.prompt"
+              class="decor-textarea"
+              rows="2"
+              maxlength="60"
+              placeholder="留空则显示默认标题"
+            ></textarea>
+            <div class="preset-wrap">
+              <button v-for="p in PROMPT_PRESETS" :key="p" type="button" class="preset-chip" @click="decorDraft.prompt = p">
+                {{ p }}
+              </button>
+            </div>
+
+            <button class="modal-primary" type="button" :disabled="savingDecor" @click="saveDecor">
+              {{ savingDecor ? '保存中…' : '保存布置' }}
             </button>
-            <button class="modal-ghost" type="button" @click="topperVisible = false">取消</button>
+            <button class="modal-ghost" type="button" @click="decorVisible = false">取消</button>
           </div>
         </div>
       </transition>
@@ -258,8 +326,8 @@
             <button v-if="!isOwner" class="menu-item" type="button" @click="openVerifyModal">
               <span>我是树主 · 用口令找回管理权</span><span class="menu-hint">换设备</span>
             </button>
-            <button v-if="isOwner" class="menu-item" type="button" @click="openTopperModal">
-              <span>换一个树顶挂件</span><span class="menu-hint">{{ topper.name }}</span>
+            <button v-if="isOwner" class="menu-item" type="button" @click="openDecorModal">
+              <span>布置我的树 · 树顶 / 皮肤 / 提问</span><span class="menu-hint">{{ theme.name }}</span>
             </button>
             <button v-if="isOwner" class="menu-item" type="button" @click="openPasscodeModal">
               <span>管理口令</span><span class="menu-hint">换设备找回</span>
@@ -281,20 +349,28 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import SnowCanvas from '../components/SnowCanvas.vue';
 import ToastHost from '../components/ToastHost.vue';
 import WriteSheet from '../components/WriteSheet.vue';
 import LettersSheet from '../components/LettersSheet.vue';
 import PosterModal from '../components/PosterModal.vue';
+import ReportModal from '../components/ReportModal.vue';
+import ReceiptModal from '../components/ReceiptModal.vue';
+import Fireworks from '../components/Fireworks.vue';
 import { api } from '../lib/api.js';
 import { TOPPERS, getOrnament, getTopper } from '../lib/ornaments.js';
 import { SLOTS } from '../lib/slots.js';
+import { THEMES, PROMPT_PRESETS, getTheme } from '../lib/themes.js';
 import {
+  getMyFirstTreeCode,
   getOwnerToken,
+  getReceipts,
   removeOwnerToken,
+  removeReceipt,
   saveOwnerToken,
+  saveReceipt,
   setVerifiedFlag,
 } from '../lib/store.js';
 import { formatCountdown } from '../lib/time.js';
@@ -305,6 +381,25 @@ const route = useRoute();
 const router = useRouter();
 
 const code = computed(() => String(route.params.code || ''));
+
+/* ---------- 彩灯点亮：满 3 个亮一层，满 8 个亮两层，满 15 个全亮 + 流星 ---------- */
+const LIT_LEVELS = ['微亮', '半亮', '大亮', '全亮'];
+// 树身上的灯泡坐标（相对 .tree-zone），沿树身轮廓分布
+const LIGHTS = [
+  [50, 8], [40, 18], [60, 18],
+  [32, 29], [50, 29], [68, 29],
+  [24, 41], [41, 41], [59, 41], [76, 41],
+  [17, 53], [34, 53], [50, 53], [66, 53], [83, 53],
+  [12, 66], [28, 66], [44, 66], [60, 66], [76, 66], [90, 66],
+  [8, 80], [24, 80], [42, 80], [58, 80], [76, 80], [92, 80],
+];
+const litLevel = computed(() => {
+  const n = messages.value.length;
+  if (n >= slotCount.value) return 3;
+  if (n >= 8) return 2;
+  if (n >= 3) return 1;
+  return 0;
+});
 
 /* ---------------- 舞台等比缩放：--u = 舞台宽度 / 750 ---------------- */
 const stageRef = ref(null);
@@ -328,11 +423,38 @@ const serverUnlocked = ref(false);
 const unlockTime = ref('');
 const maxLength = ref(2000);
 const slotCount = ref(15);
+const voiceMaxSec = ref(30);
 let serverOffset = 0;
 const ready = computed(() => !loadError.value && Boolean(tree.value.ownerName));
 
 const topper = computed(() => getTopper(tree.value.topperType));
+const theme = computed(() => getTheme(tree.value.theme));
 const avatarChar = computed(() => (tree.value.ownerName || '圣').slice(0, 1));
+// 访客如果在本机种过树，写祝福时可留下树号邀回访
+const myTreeCode = computed(() => (isOwner.value ? '' : getMyFirstTreeCode(code.value)));
+
+/* ---------- 访客回执：我送出的祝福是否被回复 ---------- */
+const myReceipts = ref([]);
+const myReplied = computed(() => myReceipts.value.filter((r) => r.replied));
+const repliedIds = computed(() => new Set(myReplied.value.map((r) => r.id)));
+const receiptVisible = ref(false);
+function isReplied(m) {
+  return Boolean(m) && repliedIds.value.has(m.id);
+}
+
+async function loadReceipts() {
+  const saved = getReceipts(code.value);
+  if (!saved.length) {
+    myReceipts.value = [];
+    return;
+  }
+  try {
+    const data = await api.checkReceipts(code.value, saved.map((r) => r.token));
+    myReceipts.value = data.receipts || [];
+  } catch {
+    /* 回执查询失败不影响主流程 */
+  }
+}
 
 // 分享/微信标题跟随树主变化
 watch(
@@ -341,6 +463,10 @@ watch(
     if (name) document.title = `${name} 的圣诞树 · 树号 ${code.value}`;
   }
 );
+
+/* ---------------- 到点烟花 ---------------- */
+const fireworksOn = ref(false);
+const seenUnlocked = ref(false);
 
 /* ---------------- 服务端时间 + 倒计时 ---------------- */
 const nowMs = ref(Date.now());
@@ -374,12 +500,15 @@ async function load(silent = false) {
     isOwner.value = Boolean(data.isOwner);
     serverUnlocked.value = Boolean(data.unlocked);
     unlockTime.value = data.unlockTime;
+    if (!seenUnlocked.value && data.unlocked) seenUnlocked.value = true;
     if (data.maxContentLength) maxLength.value = data.maxContentLength;
     if (data.slotCount) slotCount.value = data.slotCount;
+    if (data.voiceMaxSec) voiceMaxSec.value = data.voiceMaxSec;
     if (data.serverTime) serverOffset = new Date(data.serverTime).getTime() - Date.now();
     // 本机存的 token 已失效（比如树被重建），清掉避免反复携带
     if (token && !data.isOwner) removeOwnerToken(code.value);
     loadError.value = '';
+    loadReceipts();
   } catch (err) {
     if (err?.name === 'AbortError') return;
     if (!silent) {
@@ -415,9 +544,21 @@ function guestGreet() {
   writeVisible.value = true;
 }
 
+function slotLabel(slot) {
+  const m = msgAt(slot.index);
+  if (!m) return `第 ${slot.index + 1} 个空位，挂个祝福`;
+  if (isReplied(m)) return `${m.senderName} 挂的祝福，TA 已回复你`;
+  return `${m.senderName} 挂的祝福`;
+}
+
 function onSlotClick(slot) {
   const existing = msgAt(slot.index);
   if (existing) {
+    // 访客点到自己被回复的挂件：直接看回应
+    if (!isOwner.value && isReplied(existing)) {
+      receiptVisible.value = true;
+      return;
+    }
     if (isOwner.value && unlockedNow.value) {
       lettersVisible.value = true;
     } else if (isOwner.value) {
@@ -443,14 +584,28 @@ async function submitMessage(payload) {
       const uploaded = await api.uploadImage(code.value, file);
       images.push(uploaded.url);
     }
-    await api.postMessage(code.value, {
+    // 语音 Blob 按浏览器 MIME 命名，后端按文件头校验
+    let voiceUrl = '';
+    if (payload.voiceBlob) {
+      const extByType = { 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg' };
+      const ext = extByType[payload.voiceBlob.type.split(';')[0]] || 'webm';
+      const uploaded = await api.uploadVoice(code.value, new File([payload.voiceBlob], `voice.${ext}`, { type: payload.voiceBlob.type }));
+      voiceUrl = uploaded.url;
+    }
+    const data = await api.postMessage(code.value, {
       slotIndex: payload.slotIndex,
       senderName: payload.senderName,
       anonymous: payload.anonymous,
       ornamentType: payload.ornamentType,
+      paper: payload.paper,
+      song: payload.song,
+      voiceUrl,
+      fromTree: payload.fromTree,
       content: payload.content,
       images,
     });
+    // 保存回执令牌：平安夜后据此查看树主的回应
+    if (data.receiptToken) saveReceipt(code.value, data.message?.id, data.receiptToken);
     writeVisible.value = false;
     showToast(payload.anonymous ? '已匿名挂好啦！平安夜 20:00 树主就能拆开' : '挂好啦！平安夜 20:00 树主就能拆开');
     await load(true);
@@ -471,6 +626,7 @@ const lettersVisible = ref(false);
 async function deleteMessage(id) {
   try {
     await api.deleteMessage(code.value, id, getOwnerToken(code.value));
+    removeReceipt(code.value, id);
     showToast('已经把这个挂件拆下来啦');
     await load(true);
   } catch (err) {
@@ -546,29 +702,52 @@ async function submitVerify() {
   }
 }
 
-/* ---------------- 树主：换树顶 ---------------- */
-const topperVisible = ref(false);
-const topperDraft = ref('snowman');
-const savingTopper = ref(false);
+/* ---------------- 树主：布置树（树顶 / 皮肤 / 提问） ---------------- */
+const decorVisible = ref(false);
+const decorDraft = reactive({ topperType: 'snowman', theme: 'aurora', prompt: '' });
+const savingDecor = ref(false);
 
-function openTopperModal() {
+function openDecorModal() {
   menuVisible.value = false;
-  topperDraft.value = tree.value.topperType || 'snowman';
-  topperVisible.value = true;
+  decorDraft.topperType = tree.value.topperType || 'snowman';
+  decorDraft.theme = tree.value.theme || 'aurora';
+  decorDraft.prompt = tree.value.prompt || '';
+  decorVisible.value = true;
 }
 
-async function saveTopper() {
-  if (savingTopper.value) return;
-  savingTopper.value = true;
+async function saveDecor() {
+  if (savingDecor.value) return;
+  savingDecor.value = true;
   try {
-    const data = await api.updateTree(code.value, { topperType: topperDraft.value }, getOwnerToken(code.value));
+    const data = await api.updateTree(
+      code.value,
+      { topperType: decorDraft.topperType, theme: decorDraft.theme, prompt: decorDraft.prompt.trim() },
+      getOwnerToken(code.value)
+    );
     tree.value = { ...tree.value, ...data.tree };
-    topperVisible.value = false;
-    showToast('树顶已经换好啦');
+    decorVisible.value = false;
+    showToast('布置好啦，刷新就能看到新的样子');
   } catch (err) {
     showToast(err?.message || '保存失败，请稍后再试');
   } finally {
-    savingTopper.value = false;
+    savingDecor.value = false;
+  }
+}
+
+/* ---------------- 树主：回信 / 贴纸 ---------------- */
+const replyingId = ref(0);
+async function replyMessage(payload) {
+  if (replyingId.value) return;
+  replyingId.value = payload.id;
+  try {
+    const data = await api.replyMessage(code.value, payload.id, { reaction: payload.reaction, reply: payload.reply }, getOwnerToken(code.value));
+    const m = messages.value.find((x) => x.id === payload.id);
+    if (m) Object.assign(m, { reaction: data.reaction, reply: data.reply, repliedAt: data.repliedAt });
+    showToast('回应已送达，TA 再来时就能看到');
+  } catch (err) {
+    showToast(err?.message || '回应失败，请稍后再试');
+  } finally {
+    replyingId.value = 0;
   }
 }
 
@@ -729,15 +908,25 @@ watch(
     if (next && next !== prev) {
       isOwner.value = false;
       messages.value = [];
+      myReceipts.value = [];
+      seenUnlocked.value = false;
       unlockTime.value = '';
       load();
     }
   }
 );
 
-// 到点自动拉一次完整内容（树主端）
+// 到点瞬间：放一场 5 秒烟花，并拉一次完整内容（树主端）
+// 页面本身是在解锁之后才打开的，不放烟花（seenUnlocked 在首次加载时标记）
 watch(unlockedNow, (val, old) => {
-  if (val && !old && isOwner.value) load(true);
+  if (val && !old) {
+    if (!seenUnlocked.value) {
+      fireworksOn.value = true;
+      setTimeout(() => (fireworksOn.value = false), 5200);
+    }
+    if (isOwner.value) load(true);
+    loadReceipts();
+  }
 });
 
 // 在窗口重新可见时静默刷新
@@ -985,6 +1174,137 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
   font-size: calc(var(--u) * 19);
   letter-spacing: 0.02em;
 }
+.lock-pill.open {
+  color: #ffe6b8;
+  border-color: rgba(255, 207, 122, 0.5);
+  background: rgba(80, 50, 10, 0.45);
+}
+.title.has-prompt h1 {
+  font-size: calc(var(--u) * 36);
+  line-height: calc(var(--u) * 50);
+  letter-spacing: calc(var(--u) * 1);
+  padding: 0 calc(var(--u) * 70);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.title.has-prompt {
+  top: calc(var(--u) * 112);
+}
+.lit-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 6);
+  margin-top: calc(var(--u) * 8);
+  height: calc(var(--u) * 32);
+  padding: 0 calc(var(--u) * 14);
+  border-radius: 999px;
+  background: rgba(6, 18, 44, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 244, 220, 0.7);
+  font-size: calc(var(--u) * 16);
+  font-variant-numeric: tabular-nums;
+}
+.lit-spark {
+  color: rgba(255, 244, 220, 0.4);
+}
+.lit-spark.on {
+  color: var(--warm);
+  text-shadow: 0 0 calc(var(--u) * 10) var(--warm);
+}
+
+/* ---------- 彩灯点亮层（相对树身） ---------- */
+.lights {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--u) * 420);
+  width: calc(var(--u) * 505);
+  height: calc(var(--u) * 720);
+  transform: translateX(-50%);
+  z-index: 4;
+  pointer-events: none;
+}
+.bulb {
+  position: absolute;
+  width: calc(var(--u) * 10);
+  height: calc(var(--u) * 10);
+  margin: calc(var(--u) * -5) 0 0 calc(var(--u) * -5);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  box-shadow: none;
+  transition: background 0.6s ease, box-shadow 0.6s ease;
+}
+/* 0 微亮：只亮顶部 3 颗；1 半亮；2 大亮；3 全亮 */
+.bulb:nth-child(1n + 4) {
+  opacity: 0.35;
+}
+.lights[data-level='1'] .bulb:nth-child(-n + 15),
+.lights[data-level='2'] .bulb:nth-child(-n + 21),
+.lights[data-level='3'] .bulb {
+  opacity: 1;
+}
+.lights[data-level='0'] .bulb:nth-child(-n + 3),
+.lights[data-level='1'] .bulb:nth-child(-n + 15),
+.lights[data-level='2'] .bulb:nth-child(-n + 21),
+.lights[data-level='3'] .bulb {
+  background: #ffe08a;
+  box-shadow: 0 0 calc(var(--u) * 12) rgba(255, 207, 122, 0.95), 0 0 calc(var(--u) * 26) rgba(255, 180, 80, 0.6);
+  animation: bulb-twinkle 2.4s ease-in-out infinite;
+}
+.bulb:nth-child(3n) {
+  animation-delay: 0.4s !important;
+}
+.bulb:nth-child(3n + 1) {
+  animation-delay: 1.1s !important;
+}
+@keyframes bulb-twinkle {
+  50% {
+    filter: brightness(0.65);
+  }
+}
+.lights[data-level='3'] .bulb {
+  background: #fff0c0;
+  box-shadow: 0 0 calc(var(--u) * 16) rgba(255, 220, 140, 1), 0 0 calc(var(--u) * 34) rgba(255, 180, 80, 0.8);
+}
+.meteor {
+  position: absolute;
+  left: 70%;
+  top: -8%;
+  width: calc(var(--u) * 120);
+  height: calc(var(--u) * 2);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), #fff6d8);
+  border-radius: 999px;
+  transform: rotate(28deg);
+  animation: meteor 6s ease-in 1s infinite;
+  opacity: 0;
+}
+.meteor.m2 {
+  left: 20%;
+  top: -4%;
+  animation-delay: 3.8s;
+  animation-duration: 7s;
+}
+@keyframes meteor {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(28deg);
+  }
+  4% {
+    opacity: 1;
+  }
+  14% {
+    opacity: 0;
+    transform: translate(calc(var(--u) * -220), calc(var(--u) * 420)) rotate(28deg);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+/* 满树：树身微微发光 */
+.stage.is-full .layer-tree {
+  filter: drop-shadow(0 0 calc(var(--u) * 36) rgba(255, 196, 96, 0.32));
+}
 
 /* ---------- 槽位 ---------- */
 .slot {
@@ -1068,6 +1388,28 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
   color: rgba(255, 248, 232, 0.96);
   text-shadow: 0 calc(var(--u) * 1) calc(var(--u) * 3) rgba(3, 12, 32, 0.85);
 }
+/* 访客视角：这条祝福已被树主回复 */
+.occupant-replied {
+  position: absolute;
+  right: calc(var(--u) * -4);
+  top: calc(var(--u) * -4);
+  width: calc(var(--u) * 22);
+  height: calc(var(--u) * 22);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: calc(var(--u) * 11);
+  background: linear-gradient(135deg, #ffe8b4, #f5a53f);
+  color: #3a1d08;
+  border: 1px solid rgba(255, 248, 230, 0.85);
+  box-shadow: 0 0 calc(var(--u) * 10) rgba(255, 207, 122, 0.8);
+  animation: pulse-badge 1.8s ease-in-out infinite;
+}
+@keyframes pulse-badge {
+  50% {
+    transform: scale(1.15);
+  }
+}
 
 /* ---------- 底部 ---------- */
 .bottom {
@@ -1123,6 +1465,11 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
   gap: calc(var(--u) * 8);
   text-decoration: none;
   pointer-events: auto;
+}
+.sub-btn.highlight {
+  color: var(--warm);
+  border-color: rgba(255, 207, 122, 0.55);
+  animation: pulse-badge 1.8s ease-in-out infinite;
 }
 .sub-btn .dot {
   width: calc(var(--u) * 8);
@@ -1226,6 +1573,101 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
 }
 .topper-opt.active span {
   color: var(--warm);
+}
+
+/* 布置树弹窗 */
+.modal-scroll {
+  align-items: flex-start;
+  padding: 4vh 24px;
+  overflow-y: auto;
+}
+.decor-card {
+  width: min(100%, 360px);
+  text-align: left;
+}
+.decor-label {
+  margin: 16px 0 8px;
+  font-size: 13px;
+  color: var(--cream-dim);
+  display: flex;
+  justify-content: space-between;
+}
+.decor-hint {
+  font-size: 11px;
+  color: rgba(255, 244, 220, 0.4);
+}
+.decor-card .modal-eyebrow,
+.decor-card .modal-title {
+  text-align: center;
+}
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.theme-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 5px;
+  border-radius: 14px;
+  border: 2px solid transparent;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 11px;
+  color: rgba(255, 244, 220, 0.68);
+  min-width: 0;
+}
+.theme-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 10px;
+  background-size: cover;
+  background-position: center 20%;
+}
+.theme-opt.active {
+  border-color: var(--warm);
+  background: rgba(255, 207, 122, 0.12);
+}
+.theme-opt.active span {
+  color: var(--warm);
+}
+.decor-textarea {
+  width: 100%;
+  resize: none;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--cream);
+  min-height: 64px;
+}
+.preset-wrap {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px 2px 4px;
+  margin: 0 -2px 14px;
+  scrollbar-width: none;
+}
+.preset-wrap::-webkit-scrollbar {
+  display: none;
+}
+.preset-chip {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--cream-dim);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.decor-card .modal-primary {
+  margin-top: 4px;
 }
 
 .modal-card {
