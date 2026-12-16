@@ -20,7 +20,7 @@
           <div class="ls-body">
             <div v-if="!unlocked" class="lock-card">
               <div class="lock-ring">
-                <span class="lock-emoji">🔒</span>
+                <img class="lock-emoji" src="/emoji/i_locked.png" alt="" draggable="false" />
               </div>
               <p class="lock-main">距离拆信还有</p>
               <p class="lock-count">{{ countdownText }}</p>
@@ -28,7 +28,7 @@
             </div>
 
             <div v-if="!sortedMessages.length" class="empty">
-              <p class="empty-emoji">🌲</p>
+              <p class="empty-emoji"><img src="/emoji/o_xmas_tree.png" alt="" draggable="false" /></p>
               <p>树上还空空的，把树号发给朋友吧</p>
             </div>
 
@@ -58,7 +58,7 @@
                     <div v-if="current.song" class="song-card">
                       <div class="vinyl"><span></span></div>
                       <div class="song-meta">
-                        <p class="song-title">🎵 {{ current.song.title }}</p>
+                        <p class="song-title"><img class="song-ico" src="/emoji/i_music.png" alt="" />{{ current.song.title }}</p>
                         <p v-if="current.song.artist" class="song-artist">{{ current.song.artist }}</p>
                         <p v-if="current.song.lyric" class="song-lyric">“{{ current.song.lyric }}”</p>
                       </div>
@@ -102,7 +102,7 @@
                   <div v-if="m.song" class="song-card">
                     <div class="vinyl"><span></span></div>
                     <div class="song-meta">
-                      <p class="song-title">🎵 {{ m.song.title }}</p>
+                      <p class="song-title"><img class="song-ico" src="/emoji/i_music.png" alt="" />{{ m.song.title }}</p>
                       <p v-if="m.song.artist" class="song-artist">{{ m.song.artist }}</p>
                       <p v-if="m.song.lyric" class="song-lyric">“{{ m.song.lyric }}”</p>
                     </div>
@@ -132,7 +132,7 @@
                   :class="{ active: current.reaction === r.id }"
                   @click="sendReaction(r.id)"
                 >
-                  <span class="reaction-emoji">{{ r.emoji }}</span>
+                  <img class="reaction-emoji" :src="r.img" :alt="r.label" draggable="false" />
                   <span>{{ r.label }}</span>
                 </button>
               </div>
@@ -142,7 +142,7 @@
               </div>
               <div v-if="current.repliedAt && (current.reaction || current.reply)" class="reply-sent">
                 已回应：
-                <span v-if="reactionOf(current.reaction)" class="reply-sent-emoji">{{ reactionOf(current.reaction).emoji }}</span>
+                <img v-if="reactionOf(current.reaction)" class="reply-sent-emoji" :src="reactionOf(current.reaction).img" alt="" draggable="false" />
                 <span v-if="current.reply">{{ current.reply }}</span>
               </div>
             </div>
@@ -345,7 +345,9 @@ function sendReply() {
   animation: floaty 3.2s ease-in-out infinite;
 }
 .lock-emoji {
-  font-size: 26px;
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
 }
 .lock-main {
   margin: 0;
@@ -373,8 +375,19 @@ function sendReply() {
   font-size: 14px;
 }
 .empty-emoji {
-  font-size: 34px;
   margin: 0 0 8px;
+}
+.empty-emoji img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+.song-ico {
+  width: 13px;
+  height: 13px;
+  object-fit: contain;
+  vertical-align: -2px;
+  margin-right: 2px;
 }
 
 /* ---------- 翻卡 ---------- */
@@ -711,7 +724,9 @@ function sendReply() {
   color: rgba(255, 244, 220, 0.7);
 }
 .reaction-emoji {
-  font-size: 16px;
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
 }
 .reaction.active {
   background: rgba(255, 207, 122, 0.22);
@@ -757,7 +772,10 @@ function sendReply() {
   flex-wrap: wrap;
 }
 .reply-sent-emoji {
-  font-size: 16px;
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  vertical-align: -4px;
 }
 .ls-foot {
   flex: none;

@@ -12,7 +12,7 @@
 | 身份 | 无（任何人可以看所有礼物、删不了） | 建树下发 `owner_token`；树主 4~6 位口令可通过 `/verify` 找回；树主可拆信后删除挂件 |
 | 接口 | `POST /api/decorations`（multer 传图）、`GET /api/decorations` | 9 个 JSON API（建树、查树、口令校验、挂祝福、删祝福、回信、回执、上传图片/语音、改树），单 IP 限流 |
 | 前端路由 | `/tree/` 前缀，Home / About 两页 | `/` 建树引导页、`/t/:code` 圣诞树主页（History 模式） |
-| 素材 | `tree.png`、`hat.png`、`icons/*.png` | **全部复用**，树身挂件改为 11 个原生 PNG 贴纸，树顶挂件新增「圣诞帽」 |
+| 素材 | `tree.png`、`hat.png`、`icons/*.png` | **全部复用**，树身挂件扩充为 **52 个**（原仓库 11 个贴纸 + Microsoft Fluent Emoji 3D 素材），树顶挂件 10 个，回应贴纸 9 个 |
 | 新增能力 | — | 15 个金字塔槽位（1-2-3-4-5，同层间距 18%）、树主自定义提问（匿名提问箱式引导）、三套冬夜皮肤、彩灯随挂件数点亮 + 满树流星、写祝福抽屉（推荐语 + 2000 字 + 最多 3 张 5MB 配图 + 信纸皮肤 + 点歌卡 + 30 秒语音 + 留树号串门）、树主/访客双套底部入口、拆信翻卡（信纸盲盒、黑胶点歌卡、语音播放）、树主贴纸回信、访客回执「TA 回复了你」、到点 Canvas 烟花、年度拆信报告长图、750×1334 分享海报、Canvas 飘雪、WebAudio 八音盒 BGM |
 
 ## 目录结构
@@ -24,6 +24,7 @@ deco-tree/
 ├── public/
 │   ├── tree.png / hat.png      # 原仓库真实树图与圣诞帽
 │   ├── icons/*.png             # 原仓库 11 个挂件贴纸
+│   ├── emoji/                  # Fluent Emoji 3D 素材（MIT）：41 个挂件 + 5 个树顶 + 9 个贴纸 + 界面图标
 │   ├── art/                    # bg.svg × 3 套冬夜皮肤（极光 / 暖橙 / 粉紫）+ 4 个 SVG 树顶挂件
 │   └── health-check.html       # 上线前微信防红自检页
 ├── src/
@@ -82,7 +83,7 @@ npm run build              # 产出 dist/
 | `/api/trees/:code/verify` | POST | `{ passcode }` 校验树主口令，通过后重新下发 `ownerToken` |
 | `/api/trees/:code/messages` | POST | 挂祝福：`{ slotIndex(0~14), senderName, anonymous, ornamentType, paper, content(≤2000), images, song: {title, artist, lyric}, voiceUrl, fromTree }`；正文/配图/点歌/语音至少有一样；响应里的 `receiptToken` 只下发一次，访客凭它查看树主回应 |
 | `/api/trees/:code/messages/:id` | DELETE | 树主删除挂件（同时清理配图与语音文件），需 `x-owner-token` |
-| `/api/trees/:code/messages/:id/reply` | POST | 树主到点后贴贴纸（`reaction`: `tears/laugh/hug/heart/warm`）或写回信（`reply` ≤200 字），需 `x-owner-token` |
+| `/api/trees/:code/messages/:id/reply` | POST | 树主到点后贴贴纸（`reaction`: `tears/laugh/hug/heart/warm/wow/cry/thanks/party`）或写回信（`reply` ≤200 字），需 `x-owner-token` |
 | `/api/trees/:code/receipts` | POST | `{ tokens: ['..'] }` 访客用本地保存的回执令牌查询：自己的祝福 + 树主是否已回应（未到点不返回回应内容） |
 | `/api/trees/:code/uploads` | POST | 上传配图（multipart 字段 `file`），jpg/png/webp/gif，单张 ≤5MB；`?kind=voice` 上传语音（webm/m4a/ogg，≤5MB）；服务端校验文件头；返回 `/uploads/xxx` |
 | `/api/trees/:code` | PATCH | 树主修改 `topperType` / `theme` / `prompt` 或 `passcode`（改口令会轮换 token），需 `x-owner-token` |

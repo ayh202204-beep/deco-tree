@@ -37,7 +37,7 @@
               <template v-if="msgAt(slot.index)">
                 <span class="occupant">
                   <img :src="getOrnament(msgAt(slot.index).ornamentType).art" alt="" draggable="false" />
-                  <span v-if="isReplied(msgAt(slot.index))" class="occupant-replied" title="TA 已拆开并回复了你">✉</span>
+                  <span v-if="isReplied(msgAt(slot.index))" class="occupant-replied" title="TA 已拆开并回复了你"><img src="/emoji/o_loveletter.png" alt="" draggable="false" /></span>
                 </span>
                 <span class="occupant-name">{{ msgAt(slot.index).senderName }}</span>
               </template>
@@ -121,7 +121,7 @@
           </template>
           <template v-else>
             <button v-if="myReplied.length" class="sub-btn highlight" type="button" @click="receiptVisible = true">
-              ✉ TA 回复了你
+<img class="sub-ico" src="/emoji/o_loveletter.png" alt="" /> TA 回复了你
             </button>
             <router-link class="sub-btn" to="/">我也要种一棵树</router-link>
             <button class="sub-btn" type="button" @click="posterVisible = true">生成海报</button>
@@ -135,7 +135,7 @@
         <p>正在布置圣诞树…</p>
       </div>
       <div v-else-if="loadError" class="stage-mask">
-        <p class="mask-emoji">🎄</p>
+        <p class="mask-emoji"><img src="/emoji/o_xmas_tree.png" alt="" draggable="false" /></p>
         <p>{{ loadError }}</p>
         <button class="mask-btn" type="button" @click="router.push('/')">回首页</button>
       </div>
@@ -1389,6 +1389,11 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
   text-shadow: 0 calc(var(--u) * 1) calc(var(--u) * 3) rgba(3, 12, 32, 0.85);
 }
 /* 访客视角：这条祝福已被树主回复 */
+.occupant-replied img {
+  width: 78%;
+  height: 78%;
+  object-fit: contain;
+}
 .occupant-replied {
   position: absolute;
   right: calc(var(--u) * -4);
@@ -1398,7 +1403,6 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-size: calc(var(--u) * 11);
   background: linear-gradient(135deg, #ffe8b4, #f5a53f);
   color: #3a1d08;
   border: 1px solid rgba(255, 248, 230, 0.85);
@@ -1471,6 +1475,12 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
   border-color: rgba(255, 207, 122, 0.55);
   animation: pulse-badge 1.8s ease-in-out infinite;
 }
+.sub-ico {
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
+  vertical-align: -3px;
+}
 .sub-btn .dot {
   width: calc(var(--u) * 8);
   height: calc(var(--u) * 8);
@@ -1508,8 +1518,12 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
     transform: rotate(360deg);
   }
 }
+.mask-emoji img {
+  width: calc(var(--u) * 96);
+  height: calc(var(--u) * 96);
+  object-fit: contain;
+}
 .mask-emoji {
-  font-size: calc(var(--u) * 70);
   margin: 0;
 }
 .mask-btn {

@@ -9,11 +9,15 @@ export const PAPERS = [
 
 // 树主拆信后的回应贴纸（与后端 REACTION_TYPES 保持一致）
 export const REACTIONS = [
-  { id: 'tears', emoji: '🥲', label: '泪目' },
-  { id: 'laugh', emoji: '😂', label: '笑死' },
-  { id: 'hug', emoji: '🤗', label: '抱抱' },
-  { id: 'heart', emoji: '💖', label: '比心' },
-  { id: 'warm', emoji: '🕯️', label: '好暖' },
+  { id: 'tears', img: '/emoji/r_tears.png', label: '泪目' },
+  { id: 'laugh', img: '/emoji/r_laugh.png', label: '笑死' },
+  { id: 'hug', img: '/emoji/r_hug.png', label: '抱抱' },
+  { id: 'heart', img: '/emoji/r_heart.png', label: '比心' },
+  { id: 'warm', img: '/emoji/r_warm.png', label: '好暖' },
+  { id: 'wow', img: '/emoji/r_wow.png', label: '绝了' },
+  { id: 'cry', img: '/emoji/r_cry.png', label: '哭死' },
+  { id: 'thanks', img: '/emoji/r_thanks.png', label: '谢谢' },
+  { id: 'party', img: '/emoji/r_party.png', label: '太棒了' },
 ];
 
 const paperMap = Object.fromEntries(PAPERS.map((p) => [p.id, p]));

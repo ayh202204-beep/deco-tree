@@ -20,9 +20,21 @@
 
             <section class="field">
               <label class="field-label">挑一个挂件</label>
+              <div class="orn-tabs">
+                <button
+                  v-for="g in ORNAMENT_GROUPS"
+                  :key="g.id"
+                  type="button"
+                  class="orn-tab"
+                  :class="{ active: ornGroup === g.id }"
+                  @click="ornGroup = g.id"
+                >
+                  {{ g.name }}
+                </button>
+              </div>
               <div class="orn-row">
                 <button
-                  v-for="o in ORNAMENTS"
+                  v-for="o in groupOrnaments"
                   :key="o.id"
                   type="button"
                   class="orn-pick"
@@ -150,7 +162,7 @@
 
             <section class="field">
               <button type="button" class="extra-toggle" :class="{ open: songOpen }" @click="songOpen = !songOpen">
-                <span class="extra-ico">🎵</span>
+                <img class="extra-ico" src="/emoji/i_music.png" alt="" />
                 <span class="extra-text">送 TA 一首歌</span>
                 <span class="extra-hint">{{ songTitle ? songTitle : '选填' }}</span>
                 <span class="extra-arrow">{{ songOpen ? '−' : '+' }}</span>
@@ -170,7 +182,7 @@
 
             <section v-if="voiceSupported" class="field">
               <button type="button" class="extra-toggle" :class="{ open: voiceOpen }" @click="toggleVoice">
-                <span class="extra-ico">🎙️</span>
+                <img class="extra-ico" src="/emoji/i_mic.png" alt="" />
                 <span class="extra-text">录一段语音</span>
                 <span class="extra-hint">{{ voiceHint }}</span>
                 <span class="extra-arrow">{{ voiceOpen ? '−' : '+' }}</span>
@@ -204,12 +216,12 @@
             </section>
 
             <p v-if="prompt && !content.trim()" class="lock-note prompt-note">
-              <span class="lock-ico">💡</span>
+              <img class="lock-ico" src="/emoji/i_bulb.png" alt="" />
               不知道写什么？试着回答 TA 的问题吧
             </p>
 
             <p class="lock-note">
-              <span class="lock-ico">🔒</span>
+              <img class="lock-ico" src="/emoji/i_locked.png" alt="" />
               留言先保密，平安夜 20:00 树主才能拆开
             </p>
 
@@ -226,7 +238,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
-import { ORNAMENTS } from '../lib/ornaments.js';
+import { ORNAMENT_GROUPS, ornamentsOfGroup } from '../lib/ornaments.js';
 import { PAPERS } from '../lib/papers.js';
 
 const MAX_IMAGES = 3;
@@ -258,6 +270,8 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'submit']);
 
 const ornamentType = ref('ball');
+const ornGroup = ref('xmas');
+const groupOrnaments = computed(() => ornamentsOfGroup(ornGroup.value));
 const senderName = ref('');
 const anonymous = ref(false);
 const content = ref('');
@@ -499,6 +513,7 @@ watch(
   async (open) => {
     if (open) {
       ornamentType.value = 'ball';
+      ornGroup.value = 'xmas';
       anonymous.value = false;
       content.value = '';
       clearImages();
@@ -710,13 +725,40 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
   color: #ff9a8a;
 }
 
-.orn-row {
+.orn-tabs {
   display: flex;
-  gap: 10px;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.orn-tab {
+  flex: 1;
+  height: 28px;
+  border-radius: 14px;
+  font-size: 12px;
+  color: rgba(255, 244, 220, 0.6);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: all 0.16s ease;
+}
+.orn-tab.active {
+  color: var(--warm);
+  background: rgba(255, 207, 122, 0.16);
+  border-color: rgba(255, 207, 122, 0.6);
+}
+.orn-row {
+  display: grid;
+  grid-template-rows: repeat(2, auto);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(58px, 1fr);
+  gap: 6px 8px;
   overflow-x: auto;
   padding: 4px 2px 8px;
   margin: 0 -4px;
   scrollbar-width: none;
+  scroll-behavior: smooth;
+  /* 右侧渐隐，提示可以横向滑动 */
+  -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 88%, transparent 100%);
 }
 .orn-row::-webkit-scrollbar {
   display: none;
@@ -955,7 +997,9 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
   background: rgba(255, 207, 122, 0.08);
 }
 .extra-ico {
-  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
 }
 .extra-text {
   flex: none;
@@ -1075,7 +1119,9 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
   color: rgba(255, 244, 220, 0.55);
 }
 .lock-ico {
-  font-size: 12px;
+  width: 12px;
+  height: 12px;
+  object-fit: contain;
 }
 
 .submit-btn {

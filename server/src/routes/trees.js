@@ -16,7 +16,7 @@ import {
   verifyPasscode,
 } from '../security.js';
 
-export const TOPPER_TYPES = ['snowman', 'star', 'angel', 'reindeer', 'hat'];
+export const TOPPER_TYPES = ['snowman', 'star', 'angel', 'reindeer', 'hat', 'santa', 'mrs_claus', 'elf', 'bell', 'moon'];
 export const ORNAMENT_TYPES = [
   'ball',
   'snowflake',
@@ -25,15 +25,56 @@ export const ORNAMENT_TYPES = [
   'glove',
   'mistletoe',
   'ribbon',
-  'cupcake',
+  'xmas_tree',
+  'santa',
+  'mrs_claus',
+  'snowman',
+  'deer',
+  'elf',
+  'angel',
+  'candle',
+  'bell',
+  'sock',
+  'sled',
+  'sparkler',
+  'crown',
+  'moon',
+  'meteor',
+  'sparkle',
+  'rainbow',
+  'rocket',
+  'balloon',
+  'party',
+  'heart',
+  'loveletter',
+  'gem',
   'crystalball',
+  'cocoa',
+  'lollipop',
+  'doughnut',
+  'cookie',
+  'cupcake',
+  'unicorn',
   'pig',
   'secret',
+  'teddy',
+  'penguin',
+  'polarbear',
+  'cat',
+  'dog',
+  'fox',
+  'panda',
+  'koala',
+  'owl',
+  'frog',
+  'butterfly',
+  'rose',
+  'sunflower',
 ];
 // 冬夜皮肤 / 信纸主题 / 树主回应贴纸（与前端 lib/themes.js、lib/papers.js 保持一致）
 export const THEME_TYPES = ['aurora', 'hearth', 'dusk'];
 export const PAPER_TYPES = ['kraft', 'snow', 'plaid', 'polaroid'];
-export const REACTION_TYPES = ['tears', 'laugh', 'hug', 'heart', 'warm'];
+export const REACTION_TYPES = ['tears', 'laugh', 'hug', 'heart', 'warm', 'wow', 'cry', 'thanks', 'party'];
 
 const TREE_CODE_RE = /^\d{6}$/;
 const PASSCODE_RE = /^\d{4,6}$/;

@@ -16,11 +16,11 @@
               <div v-if="r.images && r.images.length" class="rm-imgs">
                 <img v-for="src in r.images" :key="src" :src="src" alt="" />
               </div>
-              <div v-if="r.song" class="rm-song">🎵 {{ r.song.title }}<span v-if="r.song.artist"> · {{ r.song.artist }}</span></div>
+              <div v-if="r.song" class="rm-song"><img class="rm-song-ico" src="/emoji/i_music.png" alt="" />{{ r.song.title }}<span v-if="r.song.artist"> · {{ r.song.artist }}</span></div>
               <audio v-if="r.voiceUrl" :src="r.voiceUrl" controls class="rm-audio"></audio>
 
               <div v-if="r.replied" class="rm-reply">
-                <span v-if="reaction(r.reaction)" class="rm-emoji">{{ reaction(r.reaction).emoji }}</span>
+                <img v-if="reaction(r.reaction)" class="rm-emoji" :src="reaction(r.reaction).img" alt="" draggable="false" />
                 <p v-if="r.reply" class="rm-reply-text">{{ r.reply }}</p>
                 <p v-else class="rm-reply-text muted">TA 贴了一个 {{ reaction(r.reaction)?.label }} 的贴纸</p>
               </div>
@@ -176,8 +176,16 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
   background: rgba(255, 255, 255, 0.55);
   border: 1px dashed var(--paper-line);
 }
+.rm-song-ico {
+  width: 12px;
+  height: 12px;
+  object-fit: contain;
+  vertical-align: -1px;
+}
 .rm-emoji {
-  font-size: 22px;
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
 }
 .rm-reply-text {
   margin: 4px 0 0;
