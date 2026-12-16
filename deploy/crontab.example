@@ -1,0 +1,2 @@
+# 每天 04:10 备份一次 SQLite（crontab -e 粘贴，路径按实际部署位置修改）
+10 4 * * * cd /opt/deco-tree/server && /usr/bin/node scripts/backup.mjs >> /var/log/deco-tree-backup.log 2>&1

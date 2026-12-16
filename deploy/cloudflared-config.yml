@@ -1,0 +1,9 @@
+# Cloudflare Zero Trust -> Networks -> Tunnels 也可在面板里点选生成；
+# 自建 config.yml 写法如下（hostname 换成你通过微信防红测试的子域名）：
+tunnel: <YOUR_TUNNEL_ID>
+credentials-file: /etc/cloudflared/<YOUR_TUNNEL_ID>.json
+
+ingress:
+  - hostname: xmas.hemdgz.eu.cc
+    service: http://localhost:3000
+  - service: http_status:404

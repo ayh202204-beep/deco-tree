@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160">
+  <defs>
+    <radialGradient id="rdGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffb3a1" stop-opacity=".45"/>
+      <stop offset="100%" stop-color="#ffb3a1" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rdFur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#a96b3d"/>
+      <stop offset="100%" stop-color="#7a4723"/>
+    </linearGradient>
+  </defs>
+  <circle cx="80" cy="86" r="76" fill="url(#rdGlow)"/>
+  <!-- 鹿角 -->
+  <g fill="none" stroke="#5d3a1f" stroke-width="5" stroke-linecap="round">
+    <path d="M58 52 L 46 24 M 46 24 L 32 14 M 46 24 L 56 8 M 50 38 L 34 34"/>
+    <path d="M102 52 L 114 24 M 114 24 L 128 14 M 114 24 L 104 8 M 110 38 L 126 34"/>
+  </g>
+  <!-- 耳朵 -->
+  <ellipse cx="44" cy="70" rx="14" ry="8" transform="rotate(-24 44 70)" fill="#8f5a30"/>
+  <ellipse cx="116" cy="70" rx="14" ry="8" transform="rotate(24 116 70)" fill="#8f5a30"/>
+  <!-- 头 -->
+  <ellipse cx="80" cy="90" rx="40" ry="42" fill="url(#rdFur)" stroke="#5d3a1f" stroke-width="2"/>
+  <!-- 脸 -->
+  <ellipse cx="80" cy="106" rx="26" ry="22" fill="#e8c7a2"/>
+  <!-- 眼睛 -->
+  <circle cx="64" cy="84" r="5" fill="#22160d"/>
+  <circle cx="96" cy="84" r="5" fill="#22160d"/>
+  <circle cx="62.5" cy="82.5" r="1.6" fill="#fff"/>
+  <circle cx="94.5" cy="82.5" r="1.6" fill="#fff"/>
+  <!-- 腮红 -->
+  <circle cx="54" cy="100" r="6" fill="#ff8a7a" opacity=".45"/>
+  <circle cx="106" cy="100" r="6" fill="#ff8a7a" opacity=".45"/>
+  <!-- 红鼻子 -->
+  <circle cx="80" cy="104" r="10" fill="#e2412f"/>
+  <circle cx="77" cy="101" r="3" fill="#ff9a8a" opacity=".8"/>
+  <!-- 嘴 -->
+  <path d="M70 118 Q 80 126 90 118" fill="none" stroke="#7a4723" stroke-width="3" stroke-linecap="round"/>
+  <!-- 头顶雪 -->
+  <path d="M58 58 Q 80 44 102 58 Q 80 52 58 58 Z" fill="#ffffff" opacity=".85"/>
+</svg>

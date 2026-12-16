@@ -1,24 +1,23 @@
 {
-  "name": "server",
+  "name": "deco-tree-server",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "private": true,
+  "type": "module",
+  "description": "圣诞树留言箱后端：Express 5 + better-sqlite3",
+  "main": "src/index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "smoke": "node scripts/smoke-test.mjs",
+    "backup": "bash scripts/backup.sh"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
   "dependencies": {
-    "@prisma/client": "^5.22.0",
-    "cors": "^2.8.5",
-    "crypto-js": "^4.2.0",
+    "better-sqlite3": "^12.4.1",
     "dotenv": "^17.2.3",
     "express": "^5.1.0",
-    "multer": "^2.0.2"
+    "express-rate-limit": "^8.2.1"
   },
-  "devDependencies": {
-    "prisma": "^5.22.0"
+  "allowScripts": {
+    "better-sqlite3@12.11.1": true
   }
 }

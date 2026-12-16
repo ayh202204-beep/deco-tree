@@ -1,0 +1,33 @@
+[Unit]
+Description=deco-tree 圣诞树留言箱 (Express 5 + better-sqlite3)
+Documentation=https://github.com/your-org/deco-tree
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=deco
+Group=deco
+WorkingDirectory=/opt/deco-tree/server
+Environment=NODE_ENV=production
+EnvironmentFile=/opt/deco-tree/server/.env
+ExecStart=/usr/bin/node index.js
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+# 基础加固：只允许写 data 目录
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/deco-tree/server/data
+LimitNOFILE=65535
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=deco-tree
+
+[Install]
+WantedBy=multi-user.target

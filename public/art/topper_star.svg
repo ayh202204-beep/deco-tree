@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160">
+  <defs>
+    <radialGradient id="stGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffe58a" stop-opacity=".85"/>
+      <stop offset="55%" stop-color="#ffcf4d" stop-opacity=".3"/>
+      <stop offset="100%" stop-color="#ffcf4d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="stFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff6c9"/>
+      <stop offset="45%" stop-color="#ffd75e"/>
+      <stop offset="100%" stop-color="#e8a428"/>
+    </linearGradient>
+  </defs>
+  <circle cx="80" cy="82" r="76" fill="url(#stGlow)"/>
+  <path d="M80 14 L 97 60 L 147 62 L 108 94 L 121 143 L 80 115 L 39 143 L 52 94 L 13 62 L 63 60 Z"
+        fill="url(#stFill)" stroke="#b97c14" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M80 30 L 90 62 L 122 66 L 98 86 L 104 116 L 80 100 L 56 116 L 62 86 L 38 66 L 70 62 Z"
+        fill="#fff3b8" opacity=".55"/>
+  <g fill="#7a4b08">
+    <circle cx="70" cy="78" r="4"/><circle cx="90" cy="78" r="4"/>
+  </g>
+  <path d="M68 92 Q 80 102 92 92" fill="none" stroke="#7a4b08" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="61" cy="89" r="4.5" fill="#ff9a8a" opacity=".55"/>
+  <circle cx="99" cy="89" r="4.5" fill="#ff9a8a" opacity=".55"/>
+  <g fill="#fffbe2">
+    <circle cx="24" cy="36" r="3"/><circle cx="138" cy="42" r="2.5"/><circle cx="132" cy="118" r="2.6"/><circle cx="28" cy="112" r="2.2"/>
+  </g>
+</svg>

@@ -1,0 +1,45 @@
+import 'dotenv/config';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+export const SERVER_ROOT = path.resolve(__dirname, '..');
+export const PROJECT_ROOT = path.resolve(SERVER_ROOT, '..');
+
+function parseUnlockTime(raw) {
+  const fallback = '2026-12-24T20:00:00+08:00';
+  const value = raw || fallback;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) {
+    console.warn(`[config] UNLOCK_TIME="${value}" 无法解析，回退到 ${fallback}`);
+    return { date: new Date(fallback), raw: fallback };
+  }
+  return { date: d, raw: value };
+}
+
+const unlock = parseUnlockTime(process.env.UNLOCK_TIME);
+
+export const config = {
+  nodeEnv: process.env.NODE_ENV || 'development',
+  isProd: process.env.NODE_ENV === 'production',
+  port: Number(process.env.PORT || 3000),
+  host: process.env.HOST || '127.0.0.1',
+  // 位于 Cloudflare Tunnel 之后，取 X-Forwarded-For 的第一跳作为真实 IP
+  trustProxy: process.env.TRUST_PROXY === 'false' ? false : Number(process.env.TRUST_PROXY || 1),
+  dbPath: process.env.DB_PATH
+    ? path.resolve(SERVER_ROOT, process.env.DB_PATH)
+    : path.join(SERVER_ROOT, 'data', 'data.db'),
+  clientDist: process.env.CLIENT_DIST
+    ? path.resolve(SERVER_ROOT, process.env.CLIENT_DIST)
+    : path.join(PROJECT_ROOT, 'dist'),
+  unlockTime: unlock.date,
+  unlockTimeRaw: unlock.raw,
+  limits: {
+    contentMax: 300,
+    senderNameMax: 12,
+    ownerNameMax: 12,
+    slotCount: 20,
+    postPerMinute: Number(process.env.RATE_POST_PER_MIN || 5),
+    createPerHour: Number(process.env.RATE_CREATE_PER_HOUR || 20),
+  },
+};

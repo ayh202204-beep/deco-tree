@@ -1,0 +1,187 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 750 1334" width="750" height="1334">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#040b26"/>
+      <stop offset="28%" stop-color="#0a1d45"/>
+      <stop offset="62%" stop-color="#0d2a55"/>
+      <stop offset="86%" stop-color="#123461"/>
+      <stop offset="100%" stop-color="#0a1b3d"/>
+    </linearGradient>
+    <radialGradient id="aurora1" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#4dffb8" stop-opacity=".55"/>
+      <stop offset="45%" stop-color="#2fe3a0" stop-opacity=".28"/>
+      <stop offset="100%" stop-color="#2fe3a0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="aurora2" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#7de8ff" stop-opacity=".4"/>
+      <stop offset="100%" stop-color="#7de8ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="aurora3" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#9d7bff" stop-opacity=".38"/>
+      <stop offset="100%" stop-color="#9d7bff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="moonGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff3c4" stop-opacity=".65"/>
+      <stop offset="40%" stop-color="#ffe9a8" stop-opacity=".22"/>
+      <stop offset="100%" stop-color="#ffe9a8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="moonFill" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fffbe8"/>
+      <stop offset="100%" stop-color="#ffe6a3"/>
+    </linearGradient>
+    <linearGradient id="snowGround" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eaf3ff"/>
+      <stop offset="55%" stop-color="#c9dcf5"/>
+      <stop offset="100%" stop-color="#9fb9de"/>
+    </linearGradient>
+    <linearGradient id="hillBack" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5b82b8"/>
+      <stop offset="100%" stop-color="#2c4d84"/>
+    </linearGradient>
+    <radialGradient id="windowGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffd27a" stop-opacity=".85"/>
+      <stop offset="35%" stop-color="#ffb347" stop-opacity=".35"/>
+      <stop offset="100%" stop-color="#ffb347" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cabinWall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3b2a2e"/>
+      <stop offset="100%" stop-color="#1f1826"/>
+    </linearGradient>
+    <filter id="blur40" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="38"/>
+    </filter>
+    <filter id="blur10" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+    <filter id="blur3" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+  </defs>
+
+  <!-- 夜空 -->
+  <rect width="750" height="1334" fill="url(#sky)"/>
+
+  <!-- 极光：顶部大面积绿+青+紫飘带 -->
+  <g filter="url(#blur40)">
+    <ellipse cx="330" cy="70" rx="430" ry="150" fill="url(#aurora1)"/>
+    <ellipse cx="620" cy="40" rx="280" ry="120" fill="url(#aurora2)"/>
+    <ellipse cx="110" cy="160" rx="240" ry="130" fill="url(#aurora2)" opacity=".7"/>
+    <ellipse cx="470" cy="190" rx="300" ry="110" fill="url(#aurora3)"/>
+  </g>
+  <g opacity=".55" filter="url(#blur10)">
+    <path d="M-40 140 C 120 40, 240 200, 400 90 S 660 40, 800 130 L 800 170 C 650 90, 520 190, 380 130 S 150 120, -40 200 Z" fill="#6dffc0" opacity=".35"/>
+    <path d="M-40 80 C 140 10, 260 130, 430 50 S 680 10, 800 70 L 800 100 C 640 50, 540 120, 400 70 S 140 80, -40 130 Z" fill="#7ff3ff" opacity=".28"/>
+  </g>
+
+  <!-- 星空 -->
+  <g fill="#ffffff">
+    <circle cx="60" cy="60" r="1.6" opacity=".85"/>
+    <circle cx="120" cy="190" r="1.2" opacity=".6"/>
+    <circle cx="200" cy="90" r="1.8" opacity=".8"/>
+    <circle cx="280" cy="200" r="1.1" opacity=".5"/>
+    <circle cx="350" cy="120" r="1.5" opacity=".7"/>
+    <circle cx="430" cy="230" r="1.3" opacity=".55"/>
+    <circle cx="500" cy="90" r="1.9" opacity=".85"/>
+    <circle cx="560" cy="250" r="1.1" opacity=".5"/>
+    <circle cx="90" cy="300" r="1.4" opacity=".55"/>
+    <circle cx="180" cy="360" r="1.1" opacity=".4"/>
+    <circle cx="320" cy="320" r="1.5" opacity=".5"/>
+    <circle cx="420" cy="380" r="1.2" opacity=".4"/>
+    <circle cx="600" cy="360" r="1.6" opacity=".55"/>
+    <circle cx="690" cy="300" r="1.2" opacity=".5"/>
+    <circle cx="660" cy="450" r="1.4" opacity=".4"/>
+    <circle cx="40" cy="450" r="1.3" opacity=".4"/>
+    <circle cx="250" cy="440" r="1.0" opacity=".35"/>
+    <circle cx="520" cy="470" r="1.2" opacity=".35"/>
+    <circle cx="140" cy="520" r="1.1" opacity=".3"/>
+    <circle cx="700" cy="560" r="1.0" opacity=".3"/>
+    <circle cx="380" cy="540" r="1.2" opacity=".28"/>
+  </g>
+  <!-- 十字亮星 -->
+  <g stroke="#fff8d8" stroke-width="1.4" stroke-linecap="round" opacity=".85">
+    <path d="M200 84 v12 M194 90 h12"/>
+    <path d="M500 84 v14 M493 91 h14"/>
+    <path d="M620 228 v10 M615 233 h10"/>
+  </g>
+
+  <!-- 弯月（右上） -->
+  <circle cx="628" cy="148" r="120" fill="url(#moonGlow)"/>
+  <path d="M660 84 a62 62 0 1 0 34 96 a52 52 0 1 1 -34 -96 Z" fill="url(#moonFill)"/>
+  <path d="M660 84 a62 62 0 1 0 34 96 a52 52 0 1 1 -34 -96 Z" fill="none" stroke="#fff9df" stroke-width="2" opacity=".8"/>
+
+  <!-- 远山 / 远林剪影 -->
+  <path d="M0 1010 L 0 900 C 80 860 150 890 220 850 C 290 810 360 840 430 820 C 500 800 560 850 640 830 C 690 818 720 840 750 820 L 750 1010 Z" fill="#112a52" opacity=".85"/>
+  <g fill="#0c2145" opacity=".9">
+    <path d="M40 1000 L 70 880 L 100 1000 Z"/>
+    <path d="M78 1005 L 112 905 L 146 1005 Z"/>
+    <path d="M600 1000 L 628 890 L 656 1000 Z"/>
+    <path d="M646 1005 L 680 912 L 714 1005 Z"/>
+    <path d="M690 1010 L 716 930 L 742 1010 Z"/>
+  </g>
+
+  <!-- 雪坡（中景） -->
+  <path d="M0 1110 C 140 1040 260 1080 380 1050 C 500 1020 620 1060 750 1030 L 750 1334 L 0 1334 Z" fill="url(#hillBack)"/>
+  <path d="M0 1110 C 140 1040 260 1080 380 1050 C 500 1020 620 1060 750 1030" fill="none" stroke="#dfeeff" stroke-width="5" opacity=".55"/>
+
+  <!-- 亮灯小木屋（左下） -->
+  <g transform="translate(12 946) scale(0.88)">
+    <ellipse cx="128" cy="138" rx="150" ry="86" fill="url(#windowGlow)" opacity=".9" filter="url(#blur10)"/>
+    <!-- 雪地底座 -->
+    <ellipse cx="128" cy="150" rx="140" ry="26" fill="#dbe9fb"/>
+    <!-- 烟囱 -->
+    <rect x="176" y="-24" width="26" height="58" rx="3" fill="#2a1c24"/>
+    <rect x="170" y="-32" width="38" height="12" rx="6" fill="#f3f8ff"/>
+    <!-- 烟 -->
+    <g fill="#cfe0f5" opacity=".35" filter="url(#blur3)">
+      <circle cx="196" cy="-52" r="12"/>
+      <circle cx="214" cy="-78" r="17"/>
+      <circle cx="236" cy="-112" r="22"/>
+    </g>
+    <!-- 屋顶 -->
+    <path d="M8 74 L 128 2 L 248 74 L 240 88 L 128 22 L 16 88 Z" fill="#eef5ff"/>
+    <path d="M8 74 L 128 2 L 248 74 L 228 82 L 128 24 L 28 82 Z" fill="#c9dcf5" opacity=".55"/>
+    <!-- 墙 -->
+    <rect x="34" y="72" width="188" height="82" rx="4" fill="url(#cabinWall)"/>
+    <g stroke="#4a3540" stroke-width="2" opacity=".7">
+      <path d="M34 94 H 222"/><path d="M34 114 H 222"/><path d="M34 134 H 222"/>
+    </g>
+    <!-- 门 -->
+    <rect x="108" y="98" width="40" height="56" rx="4" fill="#2b1a18"/>
+    <circle cx="140" cy="128" r="3" fill="#ffcf7a"/>
+    <!-- 窗（暖光） -->
+    <g>
+      <rect x="50" y="88" width="40" height="36" rx="4" fill="#ffd27a"/>
+      <rect x="50" y="88" width="40" height="36" rx="4" fill="none" stroke="#3b2a2e" stroke-width="4"/>
+      <path d="M70 88 V124 M50 106 H90" stroke="#3b2a2e" stroke-width="3"/>
+      <rect x="166" y="88" width="40" height="36" rx="4" fill="#ffd27a"/>
+      <rect x="166" y="88" width="40" height="36" rx="4" fill="none" stroke="#3b2a2e" stroke-width="4"/>
+      <path d="M186 88 V124 M166 106 H206" stroke="#3b2a2e" stroke-width="3"/>
+    </g>
+    <!-- 屋檐雪 -->
+    <path d="M12 80 Q 40 68 70 78 Q 100 66 128 24 Q 158 66 188 78 Q 218 68 244 80 L 244 70 L 128 0 L 12 70 Z" fill="#ffffff" opacity=".92"/>
+    <!-- 门前雪堆 -->
+    <path d="M18 154 Q 70 132 128 150 Q 186 132 240 152 Q 190 168 128 164 Q 66 168 18 154 Z" fill="#f2f8ff"/>
+    <!-- 屋顶小灯串 -->
+    <g fill="#ffe08a">
+      <circle cx="52" cy="60" r="4"/><circle cx="86" cy="42" r="4"/><circle cx="128" cy="26" r="4"/>
+      <circle cx="170" cy="42" r="4"/><circle cx="204" cy="60" r="4"/>
+    </g>
+  </g>
+
+  <!-- 前景雪地 -->
+  <path d="M0 1168 C 120 1128 250 1178 380 1148 C 510 1118 630 1160 750 1132 L 750 1334 L 0 1334 Z" fill="url(#snowGround)"/>
+  <path d="M0 1168 C 120 1128 250 1178 380 1148 C 510 1118 630 1160 750 1132" fill="none" stroke="#ffffff" stroke-width="6" opacity=".7"/>
+  <!-- 雪地起伏暗部 -->
+  <path d="M0 1240 C 140 1200 260 1250 420 1220 C 560 1194 660 1230 750 1210 L 750 1334 L 0 1334 Z" fill="#b7cdea" opacity=".5"/>
+  <path d="M-20 1300 C 160 1268 320 1310 480 1284 C 600 1264 690 1290 770 1276 L 770 1334 L -20 1334 Z" fill="#e9f3ff" opacity=".75"/>
+
+  <!-- 两侧暗角 -->
+  <rect width="750" height="1334" fill="url(#vignette)" opacity=".001"/>
+  <defs>
+    <radialGradient id="vignette" cx="50%" cy="45%" r="75%">
+      <stop offset="60%" stop-color="#000" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#000" stop-opacity=".55"/>
+    </radialGradient>
+  </defs>
+  <rect width="750" height="1334" fill="url(#vignette)" opacity=".55" pointer-events="none"/>
+</svg>

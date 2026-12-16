@@ -1,235 +1,109 @@
+# 🎄 圣诞树留言箱 · deco-tree
 
-# 🎄 Deco (Christmas Time Capsule)
+> 基于原仓库 [shmilyty/deco](https://github.com/shmilyty/deco)（Vue 3 + Express 5 + SQLite）改造的「多棵圣诞树 + 6 位树号 + 服务端时间锁」版本。
+> 前端和后端由 Express 在**同一个端口**托管（同源、零跨域），面向微信内置浏览器优化，部署在 Ubuntu VPS + Cloudflare Tunnel 上。
 
-<div align="center">
-  <img src="https://img.shields.io/badge/Vue.js-3.0-4FC08D?style=flat&logo=vue.js" alt="Vue 3" />
-  <img src="https://img.shields.io/badge/Node.js-Express-green?style=flat&logo=node.js" alt="Node.js" />
-  <img src="https://img.shields.io/badge/Database-SQLite-003B57?style=flat&logo=sqlite" alt="SQLite" />
-  <img src="https://img.shields.io/badge/License-GPLv3-blue.svg?style=flat" alt="License: GPL v3" />
-</div>
-<br />
+## 相对原仓库的改动
 
-> 🎁 一个充满节日氛围的“数字时间胶囊”。在这个下雪的冬夜，给圣诞树挂上你的祝福，静待圣诞节解锁。
+| 模块 | 原仓库 | 现在 |
+|---|---|---|
+| 数据模型 | Prisma + 单张 `Decoration` 表，全局共享一棵树（每页 10 个礼物翻页） | better-sqlite3 + `trees` / `messages` 两张表，每棵树有 6 位树号和 20 个固定槽位 |
+| 留言存储 | AES 加密存库，`GET` 时按时间判断是否解密，未解锁返回 `"🔒 封印中..."` | 明文存库，**未到解锁时间时响应里根本不带 `content` 字段**，到点且仅树主可见正文 |
+| 身份 | 无（任何人可以看所有礼物、删不了） | 建树下发 `owner_token`；树主 4~6 位口令可通过 `/verify` 找回；树主可拆信后删除挂件 |
+| 接口 | `POST /api/decorations`（multer 传图）、`GET /api/decorations` | 5 个 JSON API（建树、查树、口令校验、挂祝福、删祝福），单 IP 限流 |
+| 前端路由 | `/tree/` 前缀，Home / About 两页 | `/` 建树引导页、`/t/:code` 圣诞树主页（History 模式） |
+| 素材 | `tree.png`、`hat.png`、`icons/*.png` | **全部复用**，树身挂件改为 11 个原生 PNG 贴纸，树顶挂件新增「圣诞帽」 |
+| 新增能力 | — | 20 个槽位呼吸虚线位、写祝福底部抽屉、树主拆信面板、口令找回、送祝福输入树号直达、750×1334 海报（二维码 + 毛玻璃卡片）、Canvas 飘雪、WebAudio 八音盒 BGM |
 
-## 📖 项目简介 (Introduction)
+## 目录结构
 
-**Deco** 是一个全栈互动的圣诞主题网页应用。用户可以选择精美的图标、上传照片并写下祝福挂在虚拟的圣诞树上。
-
-最有意思的是它的 **“时间胶囊”** 机制：所有留言在 **12月25日** 之前都是“封印”状态（内容被加密隐藏），只有到了圣诞节当天，所有的祝福才会自动解封，供大家查阅。
-
-## ✨ 核心功能 (Features)
-
-* **🎄 互动圣诞树**：点击树梢即可挂上礼物，支持动态增加新树（分页查看）。
-* **🔒 时间封印 (Time Lock)**：
-    * 圣诞节前：留言内容被 AES 加密，UI 显示为“封印中”。
-    * 圣诞节后：自动解密，展示完整祝福和图片。
-* **📸 多媒体支持**：支持上传图片（最多3张），带有预览和压缩功能。
-* **🎨 沉浸式 UI**：
-    * 全屏雪花特效 & 暖色调渐变背景。
-    * 精美的毛玻璃 (Glassmorphism) 卡片设计。
-    * 3D 翻转卡片交互（填写面/预览面）。
-    * 左上角圣诞倒计时（带入场动画）。
-* **📱 完美移动端适配**：
-    * 解决 iOS/Android 滚动回弹问题。
-    * 专注模式：移动端写信时自动隐藏干扰元素。
-    * 流式布局适配各种尺寸屏幕。
-* **🥚 隐藏彩蛋**：切换图标时有 2% 概率触发特殊发光图标。
-
-## 🛠 技术栈 (Tech Stack)
-
-* **前端**：Vue 3 (Composition API), Vite, CSS3 (Animations, Grid/Flex)
-* **后端**：Node.js, Express, Multer (文件上传)
-* **数据库**：SQLite, Prisma ORM
-* **部署**：PM2, Caddy (自动 HTTPS), Cloudflare
-
-## 🚀 本地开发 (Local Development)
-
-### 1. 克隆项目
-```bash
-git clone https://github.com/shmilyty/deco.git
-cd deco
+```text
+deco-tree/
+├── index.html                  # Vite 入口（无外链字体，微信里不卡）
+├── package.json / vite.config.js   # 前端依赖与构建（base '/'，产物 dist/）
+├── public/
+│   ├── tree.png / hat.png      # 原仓库真实树图与圣诞帽
+│   ├── icons/*.png             # 原仓库 11 个挂件贴纸
+│   ├── art/                    # bg.svg 冬夜背景 + 4 个 SVG 树顶挂件
+│   └── health-check.html       # 上线前微信防红自检页
+├── src/
+│   ├── views/HomeView.vue      # / 建树引导 + 输入树号直达
+│   ├── views/TreeView.vue      # /t/:code 主页面（4 层叠加 + 20 槽位 + 全部弹层）
+│   ├── components/             # SnowCanvas / WriteSheet / LettersSheet / PosterModal / ToastHost
+│   ├── lib/                    # api / store / slots / ornaments / time / toast / music
+│   ├── router/index.js         # / 与 /t/:code(\d{6})
+│   └── styles/base.css
+├── server/
+│   ├── index.js                # 兼容旧入口：node index.js
+│   ├── src/
+│   │   ├── index.js            # ★ 后端入口：监听 127.0.0.1:3000、优雅退出、WAL checkpoint
+│   │   ├── app.js              # API 路由 + 托管 ../dist + SPA 回退 + 安全响应头
+│   │   ├── config.js           # 环境变量（PORT/DB_PATH/UNLOCK_TIME/CLIENT_DIST）
+│   │   ├── db.js               # better-sqlite3：WAL、建表、索引
+│   │   ├── security.js         # scrypt 口令、token 常量时间比对、XSS 清洗
+│   │   └── routes/trees.js     # 5 个 API + 限流 + 服务端时间锁
+│   ├── scripts/                # smoke-test.mjs（24 项）、backup.mjs、backup.sh
+│   ├── .env.example
+│   └── data/                   # SQLite 数据（已 gitignore）
+├── deploy/
+│   ├── deco-tree.service       # systemd 守护
+│   ├── cloudflared-config.yml  # Tunnel ingress 示例
+│   └── crontab.example         # 每日备份
+└── docs/screenshots/           # 实测截图
 ```
 
-### 2. 安装依赖
-
-需要分别安装根目录（前端）和 `server` 目录（后端）的依赖。
+## 本地运行
 
 ```bash
-# 安装前端依赖
-npm install
-
-# 安装后端依赖
+# 1) 后端（依赖 better-sqlite3 原生模块）
 cd server
+cp .env.example .env
 npm install
-```
+node src/index.js          # http://127.0.0.1:3000
 
-### 3. 配置数据库
-
-确保在 `server` 目录下。
-
-```bash
-# 生成 Prisma Client
-npx prisma generate
-
-# 运行数据库迁移 (创建 dev.db)
-npx prisma migrate dev --name init
-```
-
-### 4. 启动项目
-
-你需要打开两个终端窗口：
-
-- **终端 1 (后端)**：
-
-  ```bash
-  cd server
-  node index.js
-  ```
-
-- **终端 2 (前端)**：
-
-  ```bash
-  # 回到根目录
-  npm run dev
-  ```
-
-访问 `http://localhost:5173` 即可看到效果。
-
-------
-
-## ☁️ 服务器部署指南 (Deployment)
-
-本项目推荐使用 **Ubuntu + PM2 + Caddy** 进行部署。
-
-### 1. 环境准备
-
-确保服务器已安装 Node.js (v20+) 和 PM2。
-
-```bash
-# 安装 Node.js (Install Node.js)
-# Add the NodeSource repository for Node.js 20.x
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-
-# Update package lists after adding the new repository
-sudo apt update
-
-# Install Node.js
-sudo apt install -y nodejs
-
-# 安装 PM2 (Install PM2)
-sudo npm install -g pm2
-```
-
-### 2. 部署代码
-
-将代码上传至服务器 `/root/deco`（示例路径）。
-
-```bash
-cd /root/deco
+# 2) 前端构建（Express 会直接托管 dist/）
+cd ..
 npm install
-cd server
-npm install
+npm run build              # 产出 dist/
+
+# 3) 重新打开 http://127.0.0.1:3000 就是完整应用
 ```
 
-### 3. 配置环境变量
+开发时前端可跑 `npm run dev`（5173），`vite.config.js` 已把 `/api` 代理到 3000。
 
-在 `server` 目录下创建 `.env` 文件：
+## API
 
-```bash
-nano .env
-```
+| 接口 | 方法 | 说明 |
+|---|---|---|
+| `/api/trees` | POST | 建树：`{ ownerName, passcode, topperType }` → 返回 `treeCode` 与 `ownerToken` |
+| `/api/trees/:code` | GET | 查树与装饰；带 `x-owner-token` 且已到 `UNLOCK_TIME` 才返回每条留言的 `content` |
+| `/api/trees/:code/verify` | POST | `{ passcode }` 校验树主口令，通过后重新下发 `ownerToken` |
+| `/api/trees/:code/messages` | POST | 挂祝福：`{ slotIndex(0~19), senderName, ornamentType, content(≤300) }`；同槽位 409；单 IP 每分钟 5 次 |
+| `/api/trees/:code/messages/:id` | DELETE | 树主删除挂件，需 `x-owner-token` |
 
-代码段
+安全要点：`UNLOCK_TIME` 只由服务端判定；口令 scrypt 加盐哈希；token 用 `timingSafeEqual` 比较；所有接口 `Cache-Control: no-store`；`trust proxy = 1` 从 Cloudflare 转发头取真实 IP。
 
-```
-# 数据库连接 (SQLite 文件路径)
-DATABASE_URL="file:./dev.db"
+## 环境变量（`server/.env`）
 
-# 加密密钥 (随便乱打一串复杂的字符，千万别告诉别人)
-SECRET_KEY="这里填写一个复杂的随机字符串作为加密密钥"
-```
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `PORT` | `3000` | 监听端口（Tunnel 指向 `http://localhost:3000`） |
+| `HOST` | `127.0.0.1` | 仅本机监听，公网走 Tunnel |
+| `UNLOCK_TIME` | `2026-12-24T20:00:00+08:00` | 拆信时间；改成过去的时间并重启即可本地验证拆信 |
+| `DB_PATH` | `./data/data.db` | 相对 `server/` 解析 |
+| `CLIENT_DIST` | `../dist` | 相对 `server/` 解析 |
+| `RATE_POST_PER_MIN` / `RATE_CREATE_PER_HOUR` | `5` / `20` | 限流阈值 |
 
-初始化生产环境数据库：
+## 部署（Ubuntu VPS + Cloudflare Tunnel）
 
-```bash
-npx prisma generate
-npx prisma migrate deploy
-```
+1. **微信防红测试**：先把服务跑起来，把 `https://你的子域名/health-check.html` 发到微信「文件传输助手」点开，确认没有拦截页再做后面的。
+2. **systemd**：把仓库放到 `/opt/deco-tree`，`useradd -r deco && chown -R deco:deco /opt/deco-tree`，复制 `deploy/deco-tree.service` 到 `/etc/systemd/system/`，然后 `systemctl daemon-reload && systemctl enable --now deco-tree`。
+3. **Cloudflare Tunnel**：Zero Trust 面板新增 Public Hostname 指向 `http://localhost:3000`，或参考 `deploy/cloudflared-config.yml` 自建 config。
+4. **备份**：`10 4 * * *` 执行 `server/scripts/backup.sh`（有 `sqlite3` 用 `.backup`，否则回退 `backup.mjs`）；脚本自动保留最近 14 份。
 
-### 4. 构建前端
+## 验收记录（本地已实测）
 
-后端配置了静态托管 `../dist`，所以需要先构建前端。
-
-```bash
-# 在项目根目录
-npm run build
-```
-
-### 5. 启动服务 (PM2)
-
-```bash
-cd server
-pm2 start index.js --name "decotree"
-
-# 可选，设置服务器开机自启动
-pm2 save
-pm2 startup
-```
-
-### 6. 配置反向代理 (Caddy)
-
-使用 Caddy 处理 HTTPS 和路径转发（假设挂载在 `/tree/` 子路径）。
-
-`/etc/caddy/Caddyfile`:
-
-```
-your-domain.com {
-    # 如果使用 Cloudflare 源服务器证书
-    tls /etc/caddy/cert.pem /etc/caddy/key.pem
-
-    # 将 /tree/ 路径转发给 Node.js 后端
-    handle_path /tree/* {
-        reverse_proxy localhost:3000
-    }
-
-    # 兜底重定向
-    handle {
-        redir [https://your-domain.com/tree/](https://your-domain.com/tree/) 301
-    }
-}
-```
-
-重启 Caddy：`sudo systemctl reload caddy`
-
-------
-
-## 📂 目录结构
-
-Plaintext
-
-```
-deco/
-├── dist/               # 前端构建产物 (Vue打包后)
-├── public/             # 静态资源 (图标、图片)
-├── src/                # 前端源代码
-│   ├── components/     # 组件 (ChristmasTree, Card, Countdown...)
-│   ├── views/          # 页面 (Home, About)
-│   └── ...
-├── server/             # 后端源代码
-│   ├── prisma/         # 数据库 Schema 和 SQLite 文件
-│   ├── uploads/        # 用户上传的图片存储目录
-│   ├── index.js        # Express 入口文件
-│   └── ...
-├── vite.config.js      # Vite 配置
-└── ...
-```
-
-## 🤝 贡献 (Contributing)
-
-如果你有好的点子（比如UI美化，账号绑定等），欢迎提交 Pull Request！
-
-也欢迎提 Issues！
-
-## 📄 License
-
-- 本项目使用 [GNU General Public License v3.0](LICENSE)
+- 后端 `node scripts/smoke-test.mjs http://127.0.0.1:3200`：**24 项全部通过**（槽位冲突、超长、越界挂件、限流 429、越权删除 403、口令找回、时间锁剥离正文等）。
+- 解锁实例（`UNLOCK_TIME` 设为过去）：树主进入「拆信」能看到 4 条正文并成功删除 1 条；匿名仍拿不到 `content`。
+- 前端端到端（Playwright 390×844 微信尺寸）：首页建树 → 自动跳转 `/t/:code` → 挂祝福 → 已占槽位提示 → 输入树号跳转 → 口令找回 → 生成海报（750×1334 含二维码与毛玻璃卡片）。
+- 截图见 `docs/screenshots/`。

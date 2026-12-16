@@ -1,14 +1,25 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import Home from '../views/Home.vue';
-import About from '../views/About.vue';
+import HomeView from '../views/HomeView.vue';
 
 const router = createRouter({
-  // ⚠️ 关键：必须设置 base 为 /tree/，否则刷新后可能会 404 或者路径错乱
-  history: createWebHistory('/tree/'), 
+  history: createWebHistory(),
   routes: [
-    { path: '/', name: 'Home', component: Home },
-    { path: '/about', name: 'About', component: About }
-  ]
+    { path: '/', name: 'home', component: HomeView, meta: { title: '圣诞树留言箱' } },
+    {
+      path: '/t/:code(\\d{6})',
+      name: 'tree',
+      component: () => import('../views/TreeView.vue'),
+      meta: { title: '来给我的圣诞树挂个祝福吧' },
+    },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ],
+  scrollBehavior() {
+    return { top: 0 };
+  },
+});
+
+router.afterEach((to) => {
+  document.title = to.meta?.title || '圣诞树留言箱';
 });
 
 export default router;
