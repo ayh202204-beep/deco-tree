@@ -42,7 +42,7 @@ export const config = {
     slotCount: 15,
     maxImages: 3,
     imageMaxBytes: 5 * 1024 * 1024,
-    postPerMinute: Number(process.env.RATE_POST_PER_MIN || 5),
+    postPerMinute: Number(process.env.RATE_POST_PER_MIN || 10),
     createPerHour: Number(process.env.RATE_CREATE_PER_HOUR || 20),
   },
 };

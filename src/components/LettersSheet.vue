@@ -32,28 +32,24 @@
                 v-for="m in sortedMessages"
                 :key="m.id"
                 class="letter"
-                :class="{ locked: !unlocked && !m.public, 'is-public': m.public }"
+                :class="{ locked: !unlocked }"
               >
                 <div class="letter-head">
                   <span class="letter-orn"><img :src="getOrnament(m.ornamentType).art" alt="" /></span>
                   <div class="letter-meta">
                     <p class="letter-sender">
                       <span>{{ m.anonymous ? '匿名朋友' : m.senderName }}</span>
-                      <span v-if="m.public" class="letter-tag pub">公开</span>
-                      <span v-else class="letter-tag priv">悄悄话</span>
+                      <span v-if="m.anonymous" class="letter-tag anon">匿名</span>
                     </p>
                     <p class="letter-time">挂件 #{{ m.slotIndex + 1 }} · {{ formatDateTime(m.createdAt) }}</p>
                   </div>
                   <button class="letter-del" type="button" @click="askDelete(m)">拆下</button>
                 </div>
-                <p v-if="(unlocked || m.public) && m.content" class="letter-content">{{ m.content }}</p>
-                <div
-                  v-if="(unlocked || m.public) && m.images && m.images.length"
-                  class="letter-imgs"
-                >
+                <p v-if="unlocked && m.content" class="letter-content">{{ m.content }}</p>
+                <div v-if="unlocked && m.images && m.images.length" class="letter-imgs">
                   <img v-for="src in m.images" :key="src" :src="src" alt="祝福配图" loading="lazy" />
                 </div>
-                <p v-if="!unlocked && !m.public" class="letter-content locked-text">
+                <p v-if="!unlocked" class="letter-content locked-text">
                   <span class="blur-line"></span>
                   <span class="blur-line short"></span>
                   <span class="locked-tip">到点才能拆开</span>
@@ -70,7 +66,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, watch } from 'vue';
 import { getOrnament } from '../lib/ornaments.js';
 import { formatDateTime } from '../lib/time.js';
 
@@ -84,6 +80,20 @@ const props = defineProps({
 const emit = defineEmits(['close', 'delete']);
 
 const sortedMessages = computed(() => [...props.messages].sort((a, b) => a.slotIndex - b.slotIndex));
+
+function onKeydown(e) {
+  if (e.key === 'Escape') emit('close');
+}
+
+watch(
+  () => props.visible,
+  (open) => {
+    if (open) document.addEventListener('keydown', onKeydown);
+    else document.removeEventListener('keydown', onKeydown);
+  }
+);
+
+onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
 
 function askDelete(m) {
   const ok = window.confirm(`确定把「${m.senderName}」的挂件从树上拆下来吗？拆下后不可恢复。`);
@@ -229,10 +239,6 @@ function askDelete(m) {
   background: rgba(255, 255, 255, 0.04);
   border-style: dashed;
 }
-.letter.is-public {
-  border-color: rgba(255, 207, 122, 0.4);
-  box-shadow: 0 0 18px rgba(255, 207, 122, 0.08);
-}
 .letter-head {
   display: flex;
   align-items: center;
@@ -283,15 +289,6 @@ function askDelete(m) {
   color: #d9d2ff;
   background: rgba(139, 122, 255, 0.16);
   border-color: rgba(139, 122, 255, 0.4);
-}
-.letter-tag.pub {
-  color: #3a1d08;
-  background: linear-gradient(135deg, #ffe8b4, #f5a53f);
-}
-.letter-tag.priv {
-  color: rgba(255, 244, 220, 0.55);
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.14);
 }
 .letter-time {
   margin: 2px 0 0;

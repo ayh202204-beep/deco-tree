@@ -1,7 +1,7 @@
 <template>
   <teleport to="body">
     <transition name="pm">
-      <div v-if="visible" class="pm-mask" @click.self="close">
+      <div v-if="visible" class="pm-mask" role="dialog" aria-modal="true" aria-label="分享海报" @click.self="close">
         <div class="pm-card">
           <div class="pm-imgwrap">
             <img v-if="imgUrl" :src="imgUrl" class="pm-img" alt="分享海报，长按保存" />
@@ -57,7 +57,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import QRCode from 'qrcode';
 import { SLOTS } from '../lib/slots.js';
 import { getOrnament, getTopper } from '../lib/ornaments.js';
@@ -85,6 +85,10 @@ const placed = computed(() => {
 
 function close() {
   emit('close');
+}
+
+function onKeydown(e) {
+  if (e.key === 'Escape') close();
 }
 
 function waitImage(img) {
@@ -132,7 +136,7 @@ async function generate() {
     const canvas = await html2canvas(nodeRef.value, {
       width: 750,
       height: 1334,
-      scale: 2,
+      scale: 1.5,
       backgroundColor: '#061230',
       useCORS: true,
       logging: false,
@@ -150,9 +154,16 @@ async function generate() {
 watch(
   () => props.visible,
   (open) => {
-    if (open) generate();
+    if (open) {
+      document.addEventListener('keydown', onKeydown);
+      generate();
+    } else {
+      document.removeEventListener('keydown', onKeydown);
+    }
   }
 );
+
+onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
 </script>
 
 <style scoped>

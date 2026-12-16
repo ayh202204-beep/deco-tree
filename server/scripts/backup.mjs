@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import Database from 'better-sqlite3';
 import { config } from '../src/config.js';
 
@@ -19,14 +20,27 @@ db.close();
 const size = fs.statSync(dest).size;
 console.log(`[backup] ${dest} (${(size / 1024).toFixed(1)} KB)`);
 
-// 只保留最近 14 份
+// 祝福配图也要备份：只备份 DB 会导致留言有记录但图片丢失
+if (fs.existsSync(config.uploadDir)) {
+  const uploadsDest = path.join(backupDir, `uploads-${stamp}.tar.gz`);
+  try {
+    execFileSync('tar', ['-czf', uploadsDest, '-C', path.dirname(config.uploadDir), 'uploads']);
+    console.log(`[backup] ${uploadsDest}`);
+  } catch (err) {
+    console.warn('[backup] uploads backup failed:', err.message);
+  }
+}
+
+// 各保留最近 14 份
 const KEEP = 14;
-const files = fs
-  .readdirSync(backupDir)
-  .filter((f) => /^data-\d{8}-\d{4}\.db$/.test(f))
-  .sort()
-  .reverse();
-for (const f of files.slice(KEEP)) {
-  fs.unlinkSync(path.join(backupDir, f));
-  console.log(`[backup] removed old backup ${f}`);
+for (const prefix of ['data-', 'uploads-']) {
+  const files = fs
+    .readdirSync(backupDir)
+    .filter((f) => f.startsWith(prefix))
+    .sort()
+    .reverse();
+  for (const f of files.slice(KEEP)) {
+    fs.unlinkSync(path.join(backupDir, f));
+    console.log(`[backup] removed old backup ${f}`);
+  }
 }

@@ -2,6 +2,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
+import { db } from './db.js';
 import { treesRouter } from './routes/trees.js';
 
 export function createApp() {
@@ -21,9 +22,29 @@ export function createApp() {
 
   // ---------- API ----------
   app.get('/api/health', (req, res) => {
-    res.json({
-      ok: true,
+    res.setHeader('Cache-Control', 'no-store');
+    let dbOk = true;
+    try {
+      db.prepare('SELECT 1').get();
+    } catch {
+      dbOk = false;
+    }
+
+    let disk = null;
+    try {
+      const s = fs.statfsSync(config.uploadDir);
+      disk = { freeBytes: s.bavail * s.bsize };
+    } catch {
+      /* 某些文件系统不支持 statfs，忽略 */
+    }
+
+    const diskOk = !disk || disk.freeBytes > 100 * 1024 * 1024;
+    const healthy = dbOk && diskOk;
+    return res.status(healthy ? 200 : 503).json({
+      ok: healthy,
       env: config.nodeEnv,
+      db: dbOk,
+      disk,
       unlockTime: config.unlockTime.toISOString(),
       unlocked: Date.now() >= config.unlockTime.getTime(),
       serverTime: new Date().toISOString(),

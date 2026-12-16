@@ -16,3 +16,12 @@ if command -v sqlite3 >/dev/null 2>&1; then
 else
   cd "$SERVER_DIR" && node scripts/backup.mjs
 fi
+
+# 祝福配图也要备份：只备份 DB 会导致留言有记录但图片丢失
+UPLOADS_DIR="$SERVER_DIR/data/uploads"
+if [ -d "$UPLOADS_DIR" ]; then
+  UPLOADS_OUT="$BACKUP_DIR/uploads-$STAMP.tar.gz"
+  tar -czf "$UPLOADS_OUT" -C "$SERVER_DIR/data" uploads
+  echo "[backup] uploads -> $UPLOADS_OUT"
+  ls -1t "$BACKUP_DIR"/uploads-*.tar.gz 2>/dev/null | tail -n +15 | xargs -r rm -f
+fi

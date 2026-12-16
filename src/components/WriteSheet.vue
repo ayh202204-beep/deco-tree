@@ -67,36 +67,6 @@
             </section>
 
             <section class="field">
-              <span class="field-label">谁可以看这条祝福</span>
-              <div class="vis-row">
-                <button
-                  type="button"
-                  class="vis-opt"
-                  :class="{ active: !isPublic }"
-                  @click="isPublic = false"
-                >
-                  <span class="vis-radio"></span>
-                  <span class="vis-text">
-                    <span class="vis-title">悄悄话 · 只给树主看</span>
-                    <span class="vis-desc">平安夜 20:00 树主拆信时才能看到</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  class="vis-opt"
-                  :class="{ active: isPublic }"
-                  @click="isPublic = true"
-                >
-                  <span class="vis-radio"></span>
-                  <span class="vis-text">
-                    <span class="vis-title">公开 · 所有人都能看</span>
-                    <span class="vis-desc">其他来树上的朋友现在就能点开看</span>
-                  </span>
-                </button>
-              </div>
-            </section>
-
-            <section class="field">
               <div class="field-row">
                 <label class="field-label" for="blessing">想对 TA 说的话</label>
                 <span class="counter" :class="{ near: contentLength > maxLength - 100 }">
@@ -157,8 +127,8 @@
             </section>
 
             <p class="lock-note">
-              <span class="lock-ico">{{ isPublic ? '🌍' : '🔒' }}</span>
-              {{ isPublic ? '公开祝福会立刻显示在树上，谁都能点开看' : '留言先保密，平安夜 20:00 树主才能拆开' }}
+              <span class="lock-ico">🔒</span>
+              留言先保密，平安夜 20:00 树主才能拆开
             </p>
 
             <button class="submit-btn" type="button" :disabled="!canSubmit || submitting" @click="handleSubmit">
@@ -202,7 +172,6 @@ const emit = defineEmits(['update:modelValue', 'submit']);
 const ornamentType = ref('ball');
 const senderName = ref('');
 const anonymous = ref(false);
-const isPublic = ref(false);
 const content = ref('');
 const textareaRef = ref(null);
 const fileInputRef = ref(null);
@@ -323,13 +292,16 @@ function unbindViewport() {
   vvHandler = null;
 }
 
+function onKeydown(e) {
+  if (e.key === 'Escape') requestClose();
+}
+
 watch(
   () => props.modelValue,
   async (open) => {
     if (open) {
       ornamentType.value = 'ball';
       anonymous.value = false;
-      isPublic.value = false;
       content.value = '';
       clearImages();
       try {
@@ -339,9 +311,11 @@ watch(
       }
       lockPage();
       bindViewport();
+      document.addEventListener('keydown', onKeydown);
       await nextTick();
       if (!senderName.value) textareaRef.value?.focus();
     } else {
+      document.removeEventListener('keydown', onKeydown);
       unbindViewport();
       unlockPage();
     }
@@ -349,6 +323,7 @@ watch(
 );
 
 onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onKeydown);
   unbindViewport();
   clearImages();
   if (props.modelValue) unlockPage();
@@ -365,7 +340,6 @@ function handleSubmit() {
     slotIndex: props.slotIndex,
     senderName: anonymous.value ? '' : senderName.value.trim(),
     anonymous: anonymous.value,
-    public: isPublic.value,
     ornamentType: ornamentType.value,
     content: content.value.trim(),
     imageFiles: images.value.map((i) => i.file),
@@ -512,68 +486,6 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
   color: rgba(255, 244, 220, 0.72);
 }
 
-.vis-row {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.vis-opt {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 10px 14px;
-  text-align: left;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  transition: all 0.16s ease;
-}
-.vis-radio {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.4);
-  display: grid;
-  place-items: center;
-}
-.vis-radio::after {
-  content: '';
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: transparent;
-  transition: background 0.16s ease;
-}
-.vis-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.vis-title {
-  font-size: 13px;
-  color: var(--cream);
-}
-.vis-desc {
-  font-size: 11px;
-  color: rgba(255, 244, 220, 0.5);
-}
-.vis-opt.active {
-  border-color: rgba(255, 207, 122, 0.75);
-  background: rgba(255, 207, 122, 0.12);
-}
-.vis-opt.active .vis-radio {
-  border-color: var(--warm);
-}
-.vis-opt.active .vis-radio::after {
-  background: var(--warm);
-}
-.vis-opt.active .vis-title {
-  color: var(--warm);
-  font-weight: 600;
-}
 .counter {
   font-size: 12px;
   color: rgba(255, 244, 220, 0.5);

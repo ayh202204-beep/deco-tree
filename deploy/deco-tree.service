@@ -1,6 +1,6 @@
 [Unit]
 Description=deco-tree 圣诞树留言箱 (Express 5 + better-sqlite3)
-Documentation=https://github.com/your-org/deco-tree
+Documentation=https://github.com/ayh202204-beep/deco-tree
 After=network-online.target
 Wants=network-online.target
 

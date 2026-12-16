@@ -21,6 +21,8 @@ db.exec(`
     topper_type TEXT DEFAULT 'snowman',
     passcode_hash TEXT NOT NULL,
     owner_token TEXT NOT NULL,
+    fail_count INTEGER NOT NULL DEFAULT 0,
+    locked_until TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   );
 
@@ -33,7 +35,6 @@ db.exec(`
     content TEXT NOT NULL,
     images TEXT NOT NULL DEFAULT '[]',
     is_anonymous INTEGER NOT NULL DEFAULT 0,
-    is_public INTEGER NOT NULL DEFAULT 0,
     ip_address TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(tree_code, slot_index)
@@ -42,18 +43,25 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_messages_tree ON messages(tree_code);
 `);
 
-// 兼容旧库：早期版本没有 images / is_anonymous / is_public 列，启动时自动补上
+// 兼容旧库：早期版本没有 images / is_anonymous 列，启动时自动补上
+// 曾经上线过的 is_public（公开祝福）已下线：老库里的列保留但不再读取，历史公开祝福自动恢复为仅树主可见
 {
-  const cols = db.prepare('PRAGMA table_info(messages)').all();
-  const names = new Set(cols.map((c) => c.name));
-  if (!names.has('images')) {
+  const messageCols = db.prepare('PRAGMA table_info(messages)').all();
+  const messageNames = new Set(messageCols.map((c) => c.name));
+  if (!messageNames.has('images')) {
     db.exec(`ALTER TABLE messages ADD COLUMN images TEXT NOT NULL DEFAULT '[]'`);
   }
-  if (!names.has('is_anonymous')) {
-    db.exec('ALTER TABLE messages ADD COLUMN is_anonymous INTEGER NOT NULL DEFAULT 0');
+  if (!messageNames.has('is_anonymous')) {
+    db.exec("ALTER TABLE messages ADD COLUMN is_anonymous INTEGER NOT NULL DEFAULT 0");
   }
-  if (!names.has('is_public')) {
-    db.exec('ALTER TABLE messages ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0');
+
+  const treeCols = db.prepare('PRAGMA table_info(trees)').all();
+  const treeNames = new Set(treeCols.map((c) => c.name));
+  if (!treeNames.has('fail_count')) {
+    db.exec('ALTER TABLE trees ADD COLUMN fail_count INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!treeNames.has('locked_until')) {
+    db.exec('ALTER TABLE trees ADD COLUMN locked_until TEXT');
   }
 }
 
@@ -66,19 +74,27 @@ export const stmts = {
   treeCodeExists: db.prepare('SELECT 1 FROM trees WHERE tree_code = ?'),
   listMessages: db.prepare(`
     SELECT id, tree_code, slot_index, sender_name, ornament_type, content, images,
-           is_anonymous, is_public, created_at
+           is_anonymous, created_at
     FROM messages WHERE tree_code = ? ORDER BY slot_index ASC
   `),
+  listAllImages: db.prepare('SELECT images FROM messages'),
   findMessageById: db.prepare('SELECT id, tree_code, images FROM messages WHERE id = ? AND tree_code = ?'),
   insertMessage: db.prepare(`
     INSERT INTO messages
-      (tree_code, slot_index, sender_name, ornament_type, content, images, is_anonymous, is_public, ip_address)
+      (tree_code, slot_index, sender_name, ornament_type, content, images, is_anonymous, ip_address)
     VALUES
-      (@treeCode, @slotIndex, @senderName, @ornamentType, @content, @images, @isAnonymous, @isPublic, @ipAddress)
+      (@treeCode, @slotIndex, @senderName, @ornamentType, @content, @images, @isAnonymous, @ipAddress)
   `),
   deleteMessage: db.prepare('DELETE FROM messages WHERE id = ? AND tree_code = ?'),
   updateTreeTopper: db.prepare('UPDATE trees SET topper_type = ? WHERE tree_code = ?'),
-  updateTreePasscode: db.prepare('UPDATE trees SET passcode_hash = ? WHERE tree_code = ?'),
+  // 改口令时同步轮换 owner_token：旧 token 立即失效
+  rotatePasscode: db.prepare(`
+    UPDATE trees
+    SET passcode_hash = ?, owner_token = ?, fail_count = 0, locked_until = NULL
+    WHERE tree_code = ?
+  `),
+  recordVerifyFail: db.prepare('UPDATE trees SET fail_count = ?, locked_until = ? WHERE tree_code = ?'),
+  resetVerifyFail: db.prepare('UPDATE trees SET fail_count = 0, locked_until = NULL WHERE tree_code = ?'),
 };
 
 export function closeDb() {

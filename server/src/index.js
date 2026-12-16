@@ -1,4 +1,5 @@
 import { createApp } from './app.js';
+import { cleanupUploads } from './cleanup.js';
 import { config } from './config.js';
 import { closeDb, db } from './db.js';
 
@@ -47,3 +48,22 @@ const checkpointTimer = setInterval(
   30 * 60 * 1000
 );
 checkpointTimer.unref();
+
+// 每 6 小时清理一次"上传后未提交"的孤儿图片（超过 24 小时才删）
+const cleanupTimer = setInterval(() => {
+  try {
+    const removed = cleanupUploads();
+    if (removed > 0) console.log(`[cleanup] removed ${removed} orphan upload(s)`);
+  } catch (err) {
+    console.error('[cleanup] failed:', err.message);
+  }
+}, 6 * 60 * 60 * 1000);
+cleanupTimer.unref();
+setTimeout(() => {
+  try {
+    const removed = cleanupUploads();
+    if (removed > 0) console.log(`[cleanup] removed ${removed} orphan upload(s)`);
+  } catch {
+    /* 忽略 */
+  }
+}, 30_000).unref();

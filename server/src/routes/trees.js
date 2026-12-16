@@ -213,24 +213,21 @@ treesRouter.get('/trees/:code', loadTree, (req, res) => {
 
   // 核心时间锁：未到点，一律不下发正文（即便是树主）
   // 到点后也仅树主可见正文，好友侧永远只能看到"挂件 + 署名"
-  // 例外：发送者主动选择"公开"的祝福，任何人任何时候都能看到正文与配图
   // 匿名祝福不保存、不下发真实署名，所有人（含树主）统一看到「匿名」
   const canRead = owner && unlocked;
 
   const messages = stmts.listMessages.all(tree.tree_code).map((m) => {
     const anonymous = Boolean(m.is_anonymous);
-    const isPublic = Boolean(m.is_public);
     const base = {
       id: m.id,
       slotIndex: m.slot_index,
       senderName: anonymous ? '匿名' : m.sender_name,
       anonymous,
-      public: isPublic,
       ornamentType: m.ornament_type,
       createdAt: m.created_at,
     };
-    // 图片属于祝福内容的一部分：与正文同样遵循"树主到点可见 / 公开祝福可见"
-    return canRead || isPublic ? { ...base, content: m.content, images: parseImages(m.images) } : base;
+    // 图片属于祝福内容的一部分：同样只有树主到点后才能看到
+    return canRead ? { ...base, content: m.content, images: parseImages(m.images) } : base;
   });
 
   return res.json({
@@ -253,10 +250,23 @@ treesRouter.post('/trees/:code/verify', verifyLimiter, loadTree, (req, res) => {
   const passcode = String(req.body?.passcode ?? '').trim();
   if (!PASSCODE_RE.test(passcode)) return fail(res, 400, '请输入 4~6 位数字口令');
 
-  if (!verifyPasscode(passcode, req.tree.passcode_hash)) {
-    return fail(res, 403, '口令不对，再想想～');
+  // 按树记录失败次数：即使换 IP 也无法无限枚举
+  const now = Date.now();
+  if (req.tree.locked_until && new Date(req.tree.locked_until).getTime() > now) {
+    return fail(res, 423, '尝试次数过多，请 1 小时后再试');
   }
 
+  if (!verifyPasscode(passcode, req.tree.passcode_hash)) {
+    const fails = Number(req.tree.fail_count || 0) + 1;
+    if (fails >= 5) {
+      stmts.recordVerifyFail.run(0, new Date(now + 60 * 60 * 1000).toISOString(), req.tree.tree_code);
+      return fail(res, 423, '尝试次数过多，请 1 小时后再试');
+    }
+    stmts.recordVerifyFail.run(fails, null, req.tree.tree_code);
+    return fail(res, 403, `口令不对，再想想～（还有 ${5 - fails} 次机会）`);
+  }
+
+  stmts.resetVerifyFail.run(req.tree.tree_code);
   return res.json({
     ok: true,
     ownerToken: req.tree.owner_token,
@@ -276,7 +286,6 @@ treesRouter.post('/trees/:code/messages', postMessageLimiter, loadTree, (req, re
   }
 
   const anonymous = body.anonymous === true;
-  const isPublic = body.public === true;
 
   // 匿名祝福不要求也不能带署名：直接丢弃昵称，避免真实身份落库或泄露
   let senderName = '';
@@ -321,7 +330,6 @@ treesRouter.post('/trees/:code/messages', postMessageLimiter, loadTree, (req, re
       content,
       images: JSON.stringify(images),
       isAnonymous: anonymous ? 1 : 0,
-      isPublic: isPublic ? 1 : 0,
       ipAddress: getClientIp(req),
     });
     const message = {
@@ -329,7 +337,6 @@ treesRouter.post('/trees/:code/messages', postMessageLimiter, loadTree, (req, re
       slotIndex,
       senderName: anonymous ? '匿名' : senderName,
       anonymous,
-      public: isPublic,
       ornamentType,
       content,
       images,
@@ -396,6 +403,7 @@ treesRouter.patch('/trees/:code', loadTree, (req, res) => {
   const body = req.body || {};
   const code = req.tree.tree_code;
   let changed = false;
+  let newOwnerToken = null;
 
   if (body.topperType !== undefined) {
     if (!TOPPER_TYPES.includes(body.topperType)) return fail(res, 400, '树顶挂件不合法');
@@ -406,13 +414,15 @@ treesRouter.patch('/trees/:code', loadTree, (req, res) => {
   if (body.passcode !== undefined) {
     const passcode = String(body.passcode ?? '').trim();
     if (!PASSCODE_RE.test(passcode)) return fail(res, 400, '口令需为 4~6 位数字');
-    stmts.updateTreePasscode.run(hashPasscode(passcode), code);
+    // 轮换 token：旧 token 立即失效，防止 token 泄露后仍能长期控制树
+    newOwnerToken = generateOwnerToken();
+    stmts.rotatePasscode.run(hashPasscode(passcode), newOwnerToken, code);
     changed = true;
   }
 
   if (!changed) return fail(res, 400, '没有需要修改的内容');
   const fresh = stmts.findTreeByCode.get(code);
-  return res.json({ ok: true, tree: publicTree(fresh) });
+  return res.json({ ok: true, tree: publicTree(fresh), ...(newOwnerToken ? { ownerToken: newOwnerToken } : {}) });
 });
 
 function countMessages(treeCode) {
