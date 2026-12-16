@@ -31,8 +31,29 @@
             </section>
 
             <section class="field">
-              <label class="field-label" for="sender-name">你的署名</label>
+              <div class="field-row">
+                <span class="field-label">你的署名</span>
+                <div class="seg" role="group" aria-label="署名方式">
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    :class="{ active: !anonymous }"
+                    @click="anonymous = false"
+                  >
+                    署名
+                  </button>
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    :class="{ active: anonymous }"
+                    @click="anonymous = true"
+                  >
+                    匿名
+                  </button>
+                </div>
+              </div>
               <input
+                v-if="!anonymous"
                 id="sender-name"
                 v-model="senderName"
                 class="text-input"
@@ -42,6 +63,37 @@
                 enterkeyhint="next"
                 autocomplete="off"
               />
+              <p v-else class="anon-note">已匿名：树上只显示「匿名」，树主也看不到你的昵称</p>
+            </section>
+
+            <section class="field">
+              <span class="field-label">谁可以看这条祝福</span>
+              <div class="vis-row">
+                <button
+                  type="button"
+                  class="vis-opt"
+                  :class="{ active: !isPublic }"
+                  @click="isPublic = false"
+                >
+                  <span class="vis-radio"></span>
+                  <span class="vis-text">
+                    <span class="vis-title">悄悄话 · 只给树主看</span>
+                    <span class="vis-desc">平安夜 20:00 树主拆信时才能看到</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  class="vis-opt"
+                  :class="{ active: isPublic }"
+                  @click="isPublic = true"
+                >
+                  <span class="vis-radio"></span>
+                  <span class="vis-text">
+                    <span class="vis-title">公开 · 所有人都能看</span>
+                    <span class="vis-desc">其他来树上的朋友现在就能点开看</span>
+                  </span>
+                </button>
+              </div>
             </section>
 
             <section class="field">
@@ -105,8 +157,8 @@
             </section>
 
             <p class="lock-note">
-              <span class="lock-ico">🔒</span>
-              留言先保密，平安夜 20:00 树主才能拆开
+              <span class="lock-ico">{{ isPublic ? '🌍' : '🔒' }}</span>
+              {{ isPublic ? '公开祝福会立刻显示在树上，谁都能点开看' : '留言先保密，平安夜 20:00 树主才能拆开' }}
             </p>
 
             <button class="submit-btn" type="button" :disabled="!canSubmit || submitting" @click="handleSubmit">
@@ -149,6 +201,8 @@ const emit = defineEmits(['update:modelValue', 'submit']);
 
 const ornamentType = ref('ball');
 const senderName = ref('');
+const anonymous = ref(false);
+const isPublic = ref(false);
 const content = ref('');
 const textareaRef = ref(null);
 const fileInputRef = ref(null);
@@ -158,7 +212,9 @@ const imgError = ref('');
 const slotNo = computed(() => props.slotIndex + 1);
 const contentLength = computed(() => [...(content.value || '')].length);
 const canSubmit = computed(
-  () => Boolean(senderName.value.trim()) && (Boolean(content.value.trim()) || images.value.length > 0)
+  () =>
+    (anonymous.value || Boolean(senderName.value.trim())) &&
+    (Boolean(content.value.trim()) || images.value.length > 0)
 );
 
 function appendPhrase(phrase) {
@@ -272,6 +328,8 @@ watch(
   async (open) => {
     if (open) {
       ornamentType.value = 'ball';
+      anonymous.value = false;
+      isPublic.value = false;
       content.value = '';
       clearImages();
       try {
@@ -305,15 +363,19 @@ function handleSubmit() {
   if (!canSubmit.value || props.submitting) return;
   const payload = {
     slotIndex: props.slotIndex,
-    senderName: senderName.value.trim(),
+    senderName: anonymous.value ? '' : senderName.value.trim(),
+    anonymous: anonymous.value,
+    public: isPublic.value,
     ornamentType: ornamentType.value,
     content: content.value.trim(),
     imageFiles: images.value.map((i) => i.file),
   };
-  try {
-    localStorage.setItem('deco_sender_name', payload.senderName);
-  } catch {
-    /* 忽略 */
+  if (!anonymous.value) {
+    try {
+      localStorage.setItem('deco_sender_name', payload.senderName);
+    } catch {
+      /* 忽略 */
+    }
   }
   emit('submit', payload);
 }
@@ -412,6 +474,105 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+.field-row .field-label {
+  margin-bottom: 0;
+}
+
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+}
+.seg-btn {
+  min-width: 56px;
+  height: 28px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: rgba(255, 244, 220, 0.6);
+  transition: all 0.16s ease;
+}
+.seg-btn.active {
+  background: linear-gradient(135deg, #ffe1a1, #f5a53f);
+  color: #3a1d08;
+  font-weight: 700;
+  box-shadow: 0 2px 10px rgba(245, 154, 58, 0.35);
+}
+.anon-note {
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px dashed rgba(255, 207, 122, 0.38);
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(255, 244, 220, 0.72);
+}
+
+.vis-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.vis-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  text-align: left;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  transition: all 0.16s ease;
+}
+.vis-radio {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.4);
+  display: grid;
+  place-items: center;
+}
+.vis-radio::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: transparent;
+  transition: background 0.16s ease;
+}
+.vis-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.vis-title {
+  font-size: 13px;
+  color: var(--cream);
+}
+.vis-desc {
+  font-size: 11px;
+  color: rgba(255, 244, 220, 0.5);
+}
+.vis-opt.active {
+  border-color: rgba(255, 207, 122, 0.75);
+  background: rgba(255, 207, 122, 0.12);
+}
+.vis-opt.active .vis-radio {
+  border-color: var(--warm);
+}
+.vis-opt.active .vis-radio::after {
+  background: var(--warm);
+}
+.vis-opt.active .vis-title {
+  color: var(--warm);
+  font-weight: 600;
 }
 .counter {
   font-size: 12px;

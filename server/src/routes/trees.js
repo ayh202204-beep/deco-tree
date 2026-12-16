@@ -213,18 +213,24 @@ treesRouter.get('/trees/:code', loadTree, (req, res) => {
 
   // 核心时间锁：未到点，一律不下发正文（即便是树主）
   // 到点后也仅树主可见正文，好友侧永远只能看到"挂件 + 署名"
+  // 例外：发送者主动选择"公开"的祝福，任何人任何时候都能看到正文与配图
+  // 匿名祝福不保存、不下发真实署名，所有人（含树主）统一看到「匿名」
   const canRead = owner && unlocked;
 
   const messages = stmts.listMessages.all(tree.tree_code).map((m) => {
+    const anonymous = Boolean(m.is_anonymous);
+    const isPublic = Boolean(m.is_public);
     const base = {
       id: m.id,
       slotIndex: m.slot_index,
-      senderName: m.sender_name,
+      senderName: anonymous ? '匿名' : m.sender_name,
+      anonymous,
+      public: isPublic,
       ornamentType: m.ornament_type,
       createdAt: m.created_at,
     };
-    // 图片属于祝福内容的一部分：同样只有树主到点后才能看到
-    return canRead ? { ...base, content: m.content, images: parseImages(m.images) } : base;
+    // 图片属于祝福内容的一部分：与正文同样遵循"树主到点可见 / 公开祝福可见"
+    return canRead || isPublic ? { ...base, content: m.content, images: parseImages(m.images) } : base;
   });
 
   return res.json({
@@ -269,8 +275,15 @@ treesRouter.post('/trees/:code/messages', postMessageLimiter, loadTree, (req, re
     return fail(res, 400, '槽位编号不合法');
   }
 
-  const senderName = sanitizeName(body.senderName, config.limits.senderNameMax);
-  if (!senderName) return fail(res, 400, '留个署名吧，让 TA 知道是谁挂的');
+  const anonymous = body.anonymous === true;
+  const isPublic = body.public === true;
+
+  // 匿名祝福不要求也不能带署名：直接丢弃昵称，避免真实身份落库或泄露
+  let senderName = '';
+  if (!anonymous) {
+    senderName = sanitizeName(body.senderName, config.limits.senderNameMax);
+    if (!senderName) return fail(res, 400, '留个署名吧，或者选择匿名挂上');
+  }
 
   const ornamentType = String(body.ornamentType || '');
   if (!ORNAMENT_TYPES.includes(ornamentType)) return fail(res, 400, '挂件类型不合法');
@@ -307,12 +320,16 @@ treesRouter.post('/trees/:code/messages', postMessageLimiter, loadTree, (req, re
       ornamentType,
       content,
       images: JSON.stringify(images),
+      isAnonymous: anonymous ? 1 : 0,
+      isPublic: isPublic ? 1 : 0,
       ipAddress: getClientIp(req),
     });
     const message = {
       id: Number(info.lastInsertRowid),
       slotIndex,
-      senderName,
+      senderName: anonymous ? '匿名' : senderName,
+      anonymous,
+      public: isPublic,
       ornamentType,
       content,
       images,

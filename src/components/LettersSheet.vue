@@ -28,20 +28,32 @@
             </div>
 
             <ul v-else class="letter-list">
-              <li v-for="m in sortedMessages" :key="m.id" class="letter" :class="{ locked: !unlocked }">
+              <li
+                v-for="m in sortedMessages"
+                :key="m.id"
+                class="letter"
+                :class="{ locked: !unlocked && !m.public, 'is-public': m.public }"
+              >
                 <div class="letter-head">
                   <span class="letter-orn"><img :src="getOrnament(m.ornamentType).art" alt="" /></span>
                   <div class="letter-meta">
-                    <p class="letter-sender">{{ m.senderName }}</p>
+                    <p class="letter-sender">
+                      <span>{{ m.anonymous ? '匿名朋友' : m.senderName }}</span>
+                      <span v-if="m.public" class="letter-tag pub">公开</span>
+                      <span v-else class="letter-tag priv">悄悄话</span>
+                    </p>
                     <p class="letter-time">挂件 #{{ m.slotIndex + 1 }} · {{ formatDateTime(m.createdAt) }}</p>
                   </div>
                   <button class="letter-del" type="button" @click="askDelete(m)">拆下</button>
                 </div>
-                <p v-if="unlocked && m.content" class="letter-content">{{ m.content }}</p>
-                <div v-if="unlocked && m.images && m.images.length" class="letter-imgs">
+                <p v-if="(unlocked || m.public) && m.content" class="letter-content">{{ m.content }}</p>
+                <div
+                  v-if="(unlocked || m.public) && m.images && m.images.length"
+                  class="letter-imgs"
+                >
                   <img v-for="src in m.images" :key="src" :src="src" alt="祝福配图" loading="lazy" />
                 </div>
-                <p v-if="!unlocked" class="letter-content locked-text">
+                <p v-if="!unlocked && !m.public" class="letter-content locked-text">
                   <span class="blur-line"></span>
                   <span class="blur-line short"></span>
                   <span class="locked-tip">到点才能拆开</span>
@@ -217,6 +229,10 @@ function askDelete(m) {
   background: rgba(255, 255, 255, 0.04);
   border-style: dashed;
 }
+.letter.is-public {
+  border-color: rgba(255, 207, 122, 0.4);
+  box-shadow: 0 0 18px rgba(255, 207, 122, 0.08);
+}
 .letter-head {
   display: flex;
   align-items: center;
@@ -244,9 +260,38 @@ function askDelete(m) {
   font-size: 14px;
   font-weight: 600;
   color: var(--cream);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.letter-sender > span:first-child {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.letter-tag {
+  flex: none;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.5;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+.letter-tag.anon {
+  color: #d9d2ff;
+  background: rgba(139, 122, 255, 0.16);
+  border-color: rgba(139, 122, 255, 0.4);
+}
+.letter-tag.pub {
+  color: #3a1d08;
+  background: linear-gradient(135deg, #ffe8b4, #f5a53f);
+}
+.letter-tag.priv {
+  color: rgba(255, 244, 220, 0.55);
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
 }
 .letter-time {
   margin: 2px 0 0;

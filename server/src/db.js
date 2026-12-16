@@ -32,6 +32,8 @@ db.exec(`
     ornament_type TEXT NOT NULL,
     content TEXT NOT NULL,
     images TEXT NOT NULL DEFAULT '[]',
+    is_anonymous INTEGER NOT NULL DEFAULT 0,
+    is_public INTEGER NOT NULL DEFAULT 0,
     ip_address TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(tree_code, slot_index)
@@ -40,11 +42,18 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_messages_tree ON messages(tree_code);
 `);
 
-// 兼容旧库：早期版本没有 images 列，启动时自动补上
+// 兼容旧库：早期版本没有 images / is_anonymous / is_public 列，启动时自动补上
 {
   const cols = db.prepare('PRAGMA table_info(messages)').all();
-  if (!cols.some((c) => c.name === 'images')) {
+  const names = new Set(cols.map((c) => c.name));
+  if (!names.has('images')) {
     db.exec(`ALTER TABLE messages ADD COLUMN images TEXT NOT NULL DEFAULT '[]'`);
+  }
+  if (!names.has('is_anonymous')) {
+    db.exec('ALTER TABLE messages ADD COLUMN is_anonymous INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!names.has('is_public')) {
+    db.exec('ALTER TABLE messages ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0');
   }
 }
 
@@ -56,13 +65,16 @@ export const stmts = {
   findTreeByCode: db.prepare('SELECT * FROM trees WHERE tree_code = ?'),
   treeCodeExists: db.prepare('SELECT 1 FROM trees WHERE tree_code = ?'),
   listMessages: db.prepare(`
-    SELECT id, tree_code, slot_index, sender_name, ornament_type, content, images, created_at
+    SELECT id, tree_code, slot_index, sender_name, ornament_type, content, images,
+           is_anonymous, is_public, created_at
     FROM messages WHERE tree_code = ? ORDER BY slot_index ASC
   `),
   findMessageById: db.prepare('SELECT id, tree_code, images FROM messages WHERE id = ? AND tree_code = ?'),
   insertMessage: db.prepare(`
-    INSERT INTO messages (tree_code, slot_index, sender_name, ornament_type, content, images, ip_address)
-    VALUES (@treeCode, @slotIndex, @senderName, @ornamentType, @content, @images, @ipAddress)
+    INSERT INTO messages
+      (tree_code, slot_index, sender_name, ornament_type, content, images, is_anonymous, is_public, ip_address)
+    VALUES
+      (@treeCode, @slotIndex, @senderName, @ornamentType, @content, @images, @isAnonymous, @isPublic, @ipAddress)
   `),
   deleteMessage: db.prepare('DELETE FROM messages WHERE id = ? AND tree_code = ?'),
   updateTreeTopper: db.prepare('UPDATE trees SET topper_type = ? WHERE tree_code = ?'),

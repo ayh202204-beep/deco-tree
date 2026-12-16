@@ -19,12 +19,18 @@
               type="button"
               class="slot"
               :style="{ left: `${slot.xt}%`, top: `${slot.yt}%` }"
-              :aria-label="msgAt(slot.index) ? `${msgAt(slot.index).senderName} 挂的祝福` : `第 ${slot.index + 1} 个空位，挂个祝福`"
+              :aria-label="msgAt(slot.index) ? `${msgAt(slot.index).senderName}${msgAt(slot.index).public ? '的公开祝福' : '挂的祝福'}` : `第 ${slot.index + 1} 个空位，挂个祝福`"
               @click="onSlotClick(slot)"
             >
               <template v-if="msgAt(slot.index)">
                 <span class="occupant">
                   <img :src="getOrnament(msgAt(slot.index).ornamentType).art" alt="" draggable="false" />
+                  <span v-if="msgAt(slot.index).public" class="occupant-pub" title="公开祝福" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z" />
+                      <circle cx="12" cy="12" r="2.6" />
+                    </svg>
+                  </span>
                 </span>
                 <span class="occupant-name">{{ msgAt(slot.index).senderName }}</span>
               </template>
@@ -215,6 +221,31 @@
         </div>
       </transition>
 
+      <!-- 公开祝福预览（任何人可看） -->
+      <transition name="fade">
+        <div v-if="viewMessage" class="modal-mask" @click.self="viewMessage = null">
+          <div class="modal-card pub-card">
+            <div class="pub-head">
+              <span class="pub-orn">
+                <img :src="getOrnament(viewMessage.ornamentType).art" alt="" />
+              </span>
+              <div class="pub-meta">
+                <p class="pub-name">
+                  {{ viewMessage.senderName }}
+                  <span class="pub-tag">公开祝福</span>
+                </p>
+                <p class="pub-time">{{ formatDateTime(viewMessage.createdAt) }}</p>
+              </div>
+            </div>
+            <p v-if="viewMessage.content" class="pub-content">{{ viewMessage.content }}</p>
+            <div v-if="viewMessage.images && viewMessage.images.length" class="pub-imgs">
+              <img v-for="src in viewMessage.images" :key="src" :src="src" alt="祝福配图" loading="lazy" />
+            </div>
+            <button class="modal-ghost pub-close" type="button" @click="viewMessage = null">关闭</button>
+          </div>
+        </div>
+      </transition>
+
       <!-- 管理口令 -->
       <transition name="fade">
         <div v-if="passcodeVisible" class="modal-mask" @click.self="passcodeVisible = false">
@@ -297,7 +328,7 @@ import {
   saveOwnerToken,
   setVerifiedFlag,
 } from '../lib/store.js';
-import { formatCountdown } from '../lib/time.js';
+import { formatCountdown, formatDateTime } from '../lib/time.js';
 import { showToast } from '../lib/toast.js';
 import { isMusicPlaying, startMusic, stopMusic, toggleMusic } from '../lib/music.js';
 
@@ -407,15 +438,27 @@ function guestGreet() {
   writeVisible.value = true;
 }
 
+const viewMessage = ref(null);
+
 function onSlotClick(slot) {
   const existing = msgAt(slot.index);
   if (existing) {
+    // 树主到点后统一进拆信面板
     if (isOwner.value && unlockedNow.value) {
       lettersVisible.value = true;
-    } else if (isOwner.value) {
+      return;
+    }
+    // 公开祝福：任何访客都可以直接点开查看
+    if (existing.public) {
+      viewMessage.value = existing;
+      return;
+    }
+    if (isOwner.value) {
       showToast('祝福还锁着，平安夜 20:00 一起拆开');
+    } else if (existing.anonymous) {
+      showToast('有人给树主留了一句悄悄话，平安夜 20:00 一起拆开');
     } else {
-      showToast(`这里已经有「${existing.senderName}」的祝福啦，挑个空位挂吧`);
+      showToast(`「${existing.senderName}」给树主留了一句悄悄话，平安夜 20:00 一起拆开`);
     }
     return;
   }
@@ -436,12 +479,20 @@ async function submitMessage(payload) {
     await api.postMessage(code.value, {
       slotIndex: payload.slotIndex,
       senderName: payload.senderName,
+      anonymous: payload.anonymous,
+      public: payload.public,
       ornamentType: payload.ornamentType,
       content: payload.content,
       images,
     });
     writeVisible.value = false;
-    showToast('挂好啦！平安夜 20:00 树主就能拆开');
+    if (payload.public) {
+      showToast('挂好啦！这条公开祝福大家现在就能点开看');
+    } else if (payload.anonymous) {
+      showToast('已匿名挂好啦！平安夜 20:00 树主就能拆开');
+    } else {
+      showToast('挂好啦！平安夜 20:00 树主就能拆开');
+    }
     await load(true);
   } catch (err) {
     showToast(err?.message || '挂祝福失败，请再试一次');
@@ -1017,6 +1068,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
 }
 
 .occupant {
+  position: relative;
   width: calc(var(--u) * 56);
   height: calc(var(--u) * 56);
   border-radius: 50%;
@@ -1032,6 +1084,25 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
   height: calc(var(--u) * 38);
   object-fit: contain;
   pointer-events: none;
+}
+.occupant-pub {
+  position: absolute;
+  right: calc(var(--u) * -4);
+  top: calc(var(--u) * -4);
+  width: calc(var(--u) * 22);
+  height: calc(var(--u) * 22);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #ffe8b4, #f5a53f);
+  color: #3a1d08;
+  border: 1px solid rgba(255, 248, 230, 0.85);
+  box-shadow: 0 calc(var(--u) * 2) calc(var(--u) * 8) rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.occupant-pub svg {
+  width: calc(var(--u) * 13);
+  height: calc(var(--u) * 13);
 }
 .occupant-name {
   position: absolute;
@@ -1222,6 +1293,96 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
   padding: 24px 22px 20px;
   text-align: center;
   animation: pop-in 0.28s ease both;
+}
+
+/* 公开祝福预览卡 */
+.pub-card {
+  width: min(100%, 360px);
+  max-height: 82dvh;
+  overflow-y: auto;
+  text-align: left;
+  padding: 20px 20px 18px;
+}
+.pub-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.pub-orn {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 207, 122, 0.16);
+  border: 1px solid rgba(255, 207, 122, 0.45);
+}
+.pub-orn img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+.pub-meta {
+  min-width: 0;
+}
+.pub-name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--cream);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.pub-tag {
+  font-size: 10px;
+  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: 999px;
+  color: #3a1d08;
+  background: linear-gradient(135deg, #ffe8b4, #f5a53f);
+}
+.pub-time {
+  margin: 3px 0 0;
+  font-size: 11px;
+  color: rgba(255, 244, 220, 0.48);
+}
+.pub-content {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--cream);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 46dvh;
+  overflow-y: auto;
+}
+.pub-imgs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+}
+.pub-imgs img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+}
+.pub-close {
+  margin-top: 16px;
+  width: 100%;
+  height: 42px;
+  border-radius: 21px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--cream-dim);
+  font-size: 14px;
 }
 .modal-eyebrow {
   margin: 0 0 6px;

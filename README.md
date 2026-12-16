@@ -76,14 +76,14 @@ npm run build              # 产出 dist/
 | 接口 | 方法 | 说明 |
 |---|---|---|
 | `/api/trees` | POST | 建树：`{ ownerName, passcode, topperType }` → 返回 `treeCode` 与 `ownerToken` |
-| `/api/trees/:code` | GET | 查树与装饰；带 `x-owner-token` 且已到 `UNLOCK_TIME` 才返回每条留言的 `content` |
+| `/api/trees/:code` | GET | 查树与装饰；带 `x-owner-token` 且已到 `UNLOCK_TIME` 才返回留言 `content/images`；标记 `public: true` 的祝福对所有人始终可见；`anonymous: true` 的祝福一律只显示「匿名」 |
 | `/api/trees/:code/verify` | POST | `{ passcode }` 校验树主口令，通过后重新下发 `ownerToken` |
-| `/api/trees/:code/messages` | POST | 挂祝福：`{ slotIndex(0~14), senderName, ornamentType, content(≤2000), images: ['/uploads/..'] }`；同槽位 409；单 IP 每分钟 5 次 |
+| `/api/trees/:code/messages` | POST | 挂祝福：`{ slotIndex(0~14), senderName, anonymous, public, ornamentType, content(≤2000), images: ['/uploads/..'] }`；`anonymous` 可不填昵称且不落库；`public` 为公开给所有人；同槽位 409；单 IP 每分钟 5 次 |
 | `/api/trees/:code/messages/:id` | DELETE | 树主删除挂件（同时清理配图文件），需 `x-owner-token` |
 | `/api/trees/:code/uploads` | POST | 上传祝福配图（multipart 字段 `image`），jpg/png/webp/gif，单张 ≤5MB，服务端校验文件头；返回 `/uploads/xxx` |
 | `/api/trees/:code` | PATCH | 树主修改 `topperType` 或 `passcode`，需 `x-owner-token` |
 
-安全要点：`UNLOCK_TIME` 只由服务端判定（未到点时 `content` 与 `images` 都不下发）；口令 scrypt 加盐哈希；token 用 `timingSafeEqual` 比较；所有接口 `Cache-Control: no-store`；`trust proxy = 1` 从 Cloudflare 转发头取真实 IP；上传做 MIME + 文件头双重校验。
+安全要点：`UNLOCK_TIME` 只由服务端判定（未到点时私密留言的 `content` 与 `images` 都不下发；公开祝福按发送者意愿下发；匿名祝福不保存真实昵称）；口令 scrypt 加盐哈希；token 用 `timingSafeEqual` 比较；所有接口 `Cache-Control: no-store`；`trust proxy = 1` 从 Cloudflare 转发头取真实 IP；上传做 MIME + 文件头双重校验。
 
 ## 环境变量（`server/.env`）
 
@@ -105,7 +105,8 @@ npm run build              # 产出 dist/
 
 ## 验收记录（本地已实测）
 
-- 后端 `node scripts/smoke-test.mjs http://127.0.0.1:3200`：**34 项全部通过**（槽位冲突、2000 字上限、越界挂件、图片上传/伪装拦截/5MB 超限、限流 429、越权删除 403、口令找回、改口令换树顶、时间锁剥离正文与图片等）。
+- 后端 `node scripts/smoke-test.mjs http://127.0.0.1:3200`：**41 项全部通过**（槽位冲突、2000 字上限、越界挂件、图片上传/伪装拦截/5MB 超限、限流 429、越权删除 403、口令找回、改口令换树顶、时间锁剥离正文与图片、匿名不落昵称且树主也看不到真实署名、公开祝福未解锁也对访客可见、悄悄话仍隐藏等）。
 - 解锁实例（`UNLOCK_TIME` 设为过去）：树主进入「拆信」能看到 4 条正文并成功删除 1 条；匿名仍拿不到 `content`。
+- 前端 390×844 实测：写祝福可选「署名 / 匿名」与「悄悄话 / 公开」；匿名公开祝福在树上显示匿名胶囊 + 眼睛角标，访客点击直接弹出预览；悄悄话仍只提示「平安夜 20:00 一起拆开」；树主拆信面板区分「匿名朋友 / 公开 / 悄悄话」标签，公开内容未解锁也可读，悄悄话仍打码。
 - 前端端到端（Playwright 390×844 微信尺寸）：首页建树 → 自动跳转 `/t/:code` → 访客主按钮「给 TA 挂个祝福」→ 推荐语/配图上传/挂祝福 → 树主「换树顶 / 管理口令 / 拆信」→ 解锁面板展示正文与配图 → 生成海报（750×1334 含二维码与毛玻璃卡片）。
 - 截图见 `docs/screenshots/`。

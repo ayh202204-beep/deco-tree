@@ -71,6 +71,43 @@ const gotAnon = await api('GET', `/api/trees/${treeCode}`);
 check('匿名访问非树主', gotAnon.body?.isOwner === false && gotAnon.body?.canRead === false);
 check('匿名 GET 不含 content', !('content' in (gotAnon.body?.messages?.[0] || {})));
 
+// 2.5 匿名 / 公开可见性
+const mAnon = await api('POST', `/api/trees/${treeCode}/messages`, {
+  body: { slotIndex: 12, senderName: '真名不该出现', ornamentType: 'snowflake', content: '匿名的心意', anonymous: true },
+  headers: { 'x-forwarded-for': uniqueIp() },
+});
+check(
+  '匿名祝福无需署名且丢弃真实昵称',
+  mAnon.status === 201 && mAnon.body?.message?.anonymous === true && mAnon.body?.message?.senderName === '匿名',
+  JSON.stringify(mAnon.body)
+);
+const noName = await api('POST', `/api/trees/${treeCode}/messages`, {
+  body: { slotIndex: 14, senderName: '', ornamentType: 'gift', content: '无署名' },
+  headers: { 'x-forwarded-for': uniqueIp() },
+});
+check('非匿名且未填署名返回 400', noName.status === 400, `${noName.status}`);
+
+const mPub = await api('POST', `/api/trees/${treeCode}/messages`, {
+  body: { slotIndex: 13, senderName: '公开君', ornamentType: 'gift', content: '公开祝福内容', public: true },
+  headers: { 'x-forwarded-for': uniqueIp() },
+});
+check('公开祝福返回 201', mPub.status === 201 && mPub.body?.message?.public === true, JSON.stringify(mPub.body));
+
+const guestView = await api('GET', `/api/trees/${treeCode}`);
+const guestPub = guestView.body?.messages?.find((m) => m.slotIndex === 13);
+const guestAnon = guestView.body?.messages?.find((m) => m.slotIndex === 12);
+check('未解锁时公开祝福对访客可见正文', guestPub?.content === '公开祝福内容' && guestPub?.public === true, JSON.stringify(guestPub));
+check('未解锁时悄悄话对访客仍隐藏正文', guestAnon && !('content' in guestAnon), JSON.stringify(guestAnon));
+check('匿名祝福不下发昵称（访客）', guestAnon?.senderName === '匿名' && guestAnon?.anonymous === true, JSON.stringify(guestAnon));
+
+const ownerView = await api('GET', `/api/trees/${treeCode}`, { token: ownerToken });
+const ownerAnon = ownerView.body?.messages?.find((m) => m.slotIndex === 12);
+check(
+  '未解锁时树主也看不到匿名祝福昵称与正文',
+  ownerAnon?.senderName === '匿名' && !('content' in (ownerAnon || {})),
+  JSON.stringify(ownerAnon)
+);
+
 // 3. 槽位冲突
 const dup = await api('POST', `/api/trees/${treeCode}/messages`, {
   body: { slotIndex: 3, senderName: '路人', ornamentType: 'glove', content: '占坑' },
@@ -161,7 +198,7 @@ const badImg = await api('POST', `/api/trees/${treeCode}/messages`, {
 });
 check('非法图片地址返回 400', badImg.status === 400, `${badImg.status}`);
 const lockedImg = await api('GET', `/api/trees/${treeCode}`, { token: ownerToken });
-check('未解锁时图片同样不下发', lockedImg.body?.messages?.every((m) => !('images' in m)));
+check('未解锁时悄悄话图片同样不下发', lockedImg.body?.messages?.filter((m) => !m.public).every((m) => !('images' in m)));
 
 // 7.6 树主修改树顶 / 口令
 const patchNoAuth = await api('PATCH', `/api/trees/${treeCode}`, { body: { topperType: 'hat' } });
