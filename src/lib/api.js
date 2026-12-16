@@ -47,4 +47,31 @@ export const api = {
     request('POST', `/api/trees/${encodeURIComponent(code)}/messages`, { body: payload }),
   deleteMessage: (code, id, token) =>
     request('DELETE', `/api/trees/${encodeURIComponent(code)}/messages/${id}`, { token }),
+  updateTree: (code, payload, token) =>
+    request('PATCH', `/api/trees/${encodeURIComponent(code)}`, { body: payload, token }),
+
+  // 上传祝福图片（multipart，单张 ≤5MB）
+  async uploadImage(code, file) {
+    const fd = new FormData();
+    fd.append('image', file);
+    let res;
+    try {
+      res = await fetch(`/api/trees/${encodeURIComponent(code)}/uploads`, {
+        method: 'POST',
+        body: fd,
+      });
+    } catch {
+      throw new ApiError('网络开小差了，检查一下网络再试', 0);
+    }
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      /* 非 JSON */
+    }
+    if (!res.ok || data?.ok === false) {
+      throw new ApiError(data?.error || `上传失败（${res.status}）`, res.status);
+    }
+    return data;
+  },
 };

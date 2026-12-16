@@ -31,6 +31,7 @@ db.exec(`
     sender_name TEXT NOT NULL,
     ornament_type TEXT NOT NULL,
     content TEXT NOT NULL,
+    images TEXT NOT NULL DEFAULT '[]',
     ip_address TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(tree_code, slot_index)
@@ -38,6 +39,14 @@ db.exec(`
 
   CREATE INDEX IF NOT EXISTS idx_messages_tree ON messages(tree_code);
 `);
+
+// 兼容旧库：早期版本没有 images 列，启动时自动补上
+{
+  const cols = db.prepare('PRAGMA table_info(messages)').all();
+  if (!cols.some((c) => c.name === 'images')) {
+    db.exec(`ALTER TABLE messages ADD COLUMN images TEXT NOT NULL DEFAULT '[]'`);
+  }
+}
 
 export const stmts = {
   insertTree: db.prepare(`
@@ -47,15 +56,17 @@ export const stmts = {
   findTreeByCode: db.prepare('SELECT * FROM trees WHERE tree_code = ?'),
   treeCodeExists: db.prepare('SELECT 1 FROM trees WHERE tree_code = ?'),
   listMessages: db.prepare(`
-    SELECT id, tree_code, slot_index, sender_name, ornament_type, content, created_at
+    SELECT id, tree_code, slot_index, sender_name, ornament_type, content, images, created_at
     FROM messages WHERE tree_code = ? ORDER BY slot_index ASC
   `),
-  findMessageById: db.prepare('SELECT id, tree_code FROM messages WHERE id = ? AND tree_code = ?'),
+  findMessageById: db.prepare('SELECT id, tree_code, images FROM messages WHERE id = ? AND tree_code = ?'),
   insertMessage: db.prepare(`
-    INSERT INTO messages (tree_code, slot_index, sender_name, ornament_type, content, ip_address)
-    VALUES (@treeCode, @slotIndex, @senderName, @ornamentType, @content, @ipAddress)
+    INSERT INTO messages (tree_code, slot_index, sender_name, ornament_type, content, images, ip_address)
+    VALUES (@treeCode, @slotIndex, @senderName, @ornamentType, @content, @images, @ipAddress)
   `),
   deleteMessage: db.prepare('DELETE FROM messages WHERE id = ? AND tree_code = ?'),
+  updateTreeTopper: db.prepare('UPDATE trees SET topper_type = ? WHERE tree_code = ?'),
+  updateTreePasscode: db.prepare('UPDATE trees SET passcode_hash = ? WHERE tree_code = ?'),
 };
 
 export function closeDb() {

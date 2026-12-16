@@ -47,7 +47,7 @@
             <section class="field">
               <div class="field-row">
                 <label class="field-label" for="blessing">想对 TA 说的话</label>
-                <span class="counter" :class="{ near: contentLength > maxLength - 30 }">
+                <span class="counter" :class="{ near: contentLength > maxLength - 100 }">
                   {{ contentLength }}/{{ maxLength }}
                 </span>
               </div>
@@ -56,10 +56,52 @@
                 ref="textareaRef"
                 v-model="content"
                 class="text-area"
-                rows="4"
+                rows="5"
                 :maxlength="maxLength"
-                placeholder="写一句只有拆开时才看到的悄悄话…"
+                placeholder="写一句只有拆开时才看到的悄悄话…（最多 2000 字）"
               ></textarea>
+              <div class="quick-row">
+                <button
+                  v-for="w in QUICK_WORDS"
+                  :key="w"
+                  type="button"
+                  class="quick-chip"
+                  @click="appendPhrase(w)"
+                >
+                  {{ w }}
+                </button>
+              </div>
+            </section>
+
+            <section class="field">
+              <div class="field-row">
+                <label class="field-label">配图（选填）</label>
+                <span class="counter">{{ images.length }}/{{ MAX_IMAGES }} · 单张 ≤5MB</span>
+              </div>
+              <div class="img-row">
+                <div v-for="(img, i) in images" :key="img.preview" class="img-thumb">
+                  <img :src="img.preview" alt="" />
+                  <button class="img-del" type="button" aria-label="移除图片" @click="removeImage(i)">✕</button>
+                </div>
+                <button
+                  v-if="images.length < MAX_IMAGES"
+                  type="button"
+                  class="img-add"
+                  @click="fileInputRef?.click()"
+                >
+                  <span class="img-add-plus">+</span>
+                  <span>添加图片</span>
+                </button>
+                <input
+                  ref="fileInputRef"
+                  class="file-input"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  multiple
+                  @change="onPickFiles"
+                />
+              </div>
+              <p v-if="imgError" class="img-error">{{ imgError }}</p>
             </section>
 
             <p class="lock-note">
@@ -82,10 +124,24 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { ORNAMENTS } from '../lib/ornaments.js';
 
+const MAX_IMAGES = 3;
+const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+
+// 原版风格的推荐祝福语，点一下即可填入
+const QUICK_WORDS = [
+  '圣诞快乐，天天开心！',
+  '新的一年，平安喜乐，万事顺意。',
+  '谢谢你这一年的照顾，新年一起看雪呀。',
+  '愿你被这个世界温柔以待。',
+  '好想和你一起过圣诞！',
+  '记得留一块蛋糕给我～',
+];
+
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
   slotIndex: { type: Number, default: 0 },
-  maxLength: { type: Number, default: 300 },
+  maxLength: { type: Number, default: 2000 },
   submitting: { type: Boolean, default: false },
 });
 
@@ -95,10 +151,62 @@ const ornamentType = ref('ball');
 const senderName = ref('');
 const content = ref('');
 const textareaRef = ref(null);
+const fileInputRef = ref(null);
+const images = ref([]);
+const imgError = ref('');
 
 const slotNo = computed(() => props.slotIndex + 1);
 const contentLength = computed(() => [...(content.value || '')].length);
-const canSubmit = computed(() => Boolean(senderName.value.trim()) && Boolean(content.value.trim()));
+const canSubmit = computed(
+  () => Boolean(senderName.value.trim()) && (Boolean(content.value.trim()) || images.value.length > 0)
+);
+
+function appendPhrase(phrase) {
+  const cur = content.value || '';
+  if (!cur.trim()) {
+    content.value = phrase;
+    return;
+  }
+  const merged = cur.endsWith('\n') || cur.endsWith(' ') ? cur + phrase : `${cur} ${phrase}`;
+  content.value = [...merged].slice(0, props.maxLength).join('');
+}
+
+function clearImages() {
+  for (const img of images.value) URL.revokeObjectURL(img.preview);
+  images.value = [];
+  imgError.value = '';
+}
+
+function onPickFiles(e) {
+  const files = Array.from(e.target.files || []);
+  e.target.value = '';
+  if (!files.length) return;
+  imgError.value = '';
+  const remain = MAX_IMAGES - images.value.length;
+  const accepted = [];
+  for (const f of files) {
+    if (images.value.length + accepted.length >= MAX_IMAGES) {
+      imgError.value = `最多上传 ${MAX_IMAGES} 张图片`;
+      break;
+    }
+    if (!ALLOWED_TYPES.includes(f.type)) {
+      imgError.value = '只支持 jpg / png / webp / gif 图片';
+      continue;
+    }
+    if (f.size > IMAGE_MAX_BYTES) {
+      imgError.value = '单张图片不能超过 5MB';
+      continue;
+    }
+    accepted.push({ file: f, preview: URL.createObjectURL(f) });
+  }
+  if (accepted.length > remain) accepted.length = remain;
+  images.value = [...images.value, ...accepted];
+}
+
+function removeImage(i) {
+  const [removed] = images.value.splice(i, 1);
+  if (removed) URL.revokeObjectURL(removed.preview);
+}
 
 /* ---------- 软键盘适配：弹窗打开时固定视口，键盘弹起时让面板贴在可视区顶部 ---------- */
 const vv = reactive({ height: 0, top: 0, windowHeight: 0 });
@@ -165,6 +273,7 @@ watch(
     if (open) {
       ornamentType.value = 'ball';
       content.value = '';
+      clearImages();
       try {
         senderName.value = localStorage.getItem('deco_sender_name') || '';
       } catch {
@@ -183,6 +292,7 @@ watch(
 
 onBeforeUnmount(() => {
   unbindViewport();
+  clearImages();
   if (props.modelValue) unlockPage();
 });
 
@@ -198,6 +308,7 @@ function handleSubmit() {
     senderName: senderName.value.trim(),
     ornamentType: ornamentType.value,
     content: content.value.trim(),
+    imageFiles: images.value.map((i) => i.file),
   };
   try {
     localStorage.setItem('deco_sender_name', payload.senderName);
@@ -356,6 +467,96 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
 }
 .orn-pick.active .orn-pick-name {
   color: var(--warm);
+}
+
+.quick-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px 2px 2px;
+  margin: 0 -2px;
+  scrollbar-width: none;
+}
+.quick-row::-webkit-scrollbar {
+  display: none;
+}
+.quick-chip {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--cream-dim);
+  font-size: 12px;
+  white-space: nowrap;
+  transition: all 0.16s ease;
+}
+.quick-chip:active {
+  background: rgba(255, 207, 122, 0.18);
+  border-color: rgba(255, 207, 122, 0.6);
+  color: var(--warm);
+}
+
+.img-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.img-thumb {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+}
+.img-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.img-del {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 10px;
+  line-height: 20px;
+  text-align: center;
+}
+.img-add {
+  width: 72px;
+  height: 72px;
+  border-radius: 14px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 244, 220, 0.62);
+  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.img-add-plus {
+  font-size: 22px;
+  line-height: 1;
+  font-weight: 200;
+}
+.file-input {
+  display: none;
+}
+.img-error {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #ff9a8a;
 }
 
 .text-input,

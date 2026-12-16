@@ -276,10 +276,10 @@ watch(
 }
 .p-orn {
   position: absolute;
-  width: 62px;
-  height: 62px;
-  margin-left: -31px;
-  margin-top: -31px;
+  width: 54px;
+  height: 54px;
+  margin-left: -27px;
+  margin-top: -27px;
   border-radius: 50%;
   background: rgba(255, 244, 220, 0.16);
   border: 2px solid rgba(255, 225, 170, 0.65);
@@ -289,8 +289,9 @@ watch(
   box-shadow: 0 0 16px rgba(255, 207, 122, 0.35);
 }
 .p-orn img {
-  width: 42px;
-  height: 42px;
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
 }
 .p-owner {
   position: absolute;

@@ -13,7 +13,7 @@
 | 接口 | `POST /api/decorations`（multer 传图）、`GET /api/decorations` | 5 个 JSON API（建树、查树、口令校验、挂祝福、删祝福），单 IP 限流 |
 | 前端路由 | `/tree/` 前缀，Home / About 两页 | `/` 建树引导页、`/t/:code` 圣诞树主页（History 模式） |
 | 素材 | `tree.png`、`hat.png`、`icons/*.png` | **全部复用**，树身挂件改为 11 个原生 PNG 贴纸，树顶挂件新增「圣诞帽」 |
-| 新增能力 | — | 20 个槽位呼吸虚线位、写祝福底部抽屉、树主拆信面板、口令找回、送祝福输入树号直达、750×1334 海报（二维码 + 毛玻璃卡片）、Canvas 飘雪、WebAudio 八音盒 BGM |
+| 新增能力 | — | 15 个金字塔槽位（1-2-3-4-5，同层间距 18%）、写祝福抽屉（推荐语 + 2000 字 + 最多 3 张 5MB 配图）、树主/访客双套底部入口、换树顶与管理口令、树主拆信面板、口令找回、送祝福输入树号直达、750×1334 海报（二维码 + 毛玻璃卡片）、Canvas 飘雪、WebAudio 八音盒 BGM |
 
 ## 目录结构
 
@@ -78,10 +78,12 @@ npm run build              # 产出 dist/
 | `/api/trees` | POST | 建树：`{ ownerName, passcode, topperType }` → 返回 `treeCode` 与 `ownerToken` |
 | `/api/trees/:code` | GET | 查树与装饰；带 `x-owner-token` 且已到 `UNLOCK_TIME` 才返回每条留言的 `content` |
 | `/api/trees/:code/verify` | POST | `{ passcode }` 校验树主口令，通过后重新下发 `ownerToken` |
-| `/api/trees/:code/messages` | POST | 挂祝福：`{ slotIndex(0~19), senderName, ornamentType, content(≤300) }`；同槽位 409；单 IP 每分钟 5 次 |
-| `/api/trees/:code/messages/:id` | DELETE | 树主删除挂件，需 `x-owner-token` |
+| `/api/trees/:code/messages` | POST | 挂祝福：`{ slotIndex(0~14), senderName, ornamentType, content(≤2000), images: ['/uploads/..'] }`；同槽位 409；单 IP 每分钟 5 次 |
+| `/api/trees/:code/messages/:id` | DELETE | 树主删除挂件（同时清理配图文件），需 `x-owner-token` |
+| `/api/trees/:code/uploads` | POST | 上传祝福配图（multipart 字段 `image`），jpg/png/webp/gif，单张 ≤5MB，服务端校验文件头；返回 `/uploads/xxx` |
+| `/api/trees/:code` | PATCH | 树主修改 `topperType` 或 `passcode`，需 `x-owner-token` |
 
-安全要点：`UNLOCK_TIME` 只由服务端判定；口令 scrypt 加盐哈希；token 用 `timingSafeEqual` 比较；所有接口 `Cache-Control: no-store`；`trust proxy = 1` 从 Cloudflare 转发头取真实 IP。
+安全要点：`UNLOCK_TIME` 只由服务端判定（未到点时 `content` 与 `images` 都不下发）；口令 scrypt 加盐哈希；token 用 `timingSafeEqual` 比较；所有接口 `Cache-Control: no-store`；`trust proxy = 1` 从 Cloudflare 转发头取真实 IP；上传做 MIME + 文件头双重校验。
 
 ## 环境变量（`server/.env`）
 
@@ -103,7 +105,7 @@ npm run build              # 产出 dist/
 
 ## 验收记录（本地已实测）
 
-- 后端 `node scripts/smoke-test.mjs http://127.0.0.1:3200`：**24 项全部通过**（槽位冲突、超长、越界挂件、限流 429、越权删除 403、口令找回、时间锁剥离正文等）。
+- 后端 `node scripts/smoke-test.mjs http://127.0.0.1:3200`：**34 项全部通过**（槽位冲突、2000 字上限、越界挂件、图片上传/伪装拦截/5MB 超限、限流 429、越权删除 403、口令找回、改口令换树顶、时间锁剥离正文与图片等）。
 - 解锁实例（`UNLOCK_TIME` 设为过去）：树主进入「拆信」能看到 4 条正文并成功删除 1 条；匿名仍拿不到 `content`。
-- 前端端到端（Playwright 390×844 微信尺寸）：首页建树 → 自动跳转 `/t/:code` → 挂祝福 → 已占槽位提示 → 输入树号跳转 → 口令找回 → 生成海报（750×1334 含二维码与毛玻璃卡片）。
+- 前端端到端（Playwright 390×844 微信尺寸）：首页建树 → 自动跳转 `/t/:code` → 访客主按钮「给 TA 挂个祝福」→ 推荐语/配图上传/挂祝福 → 树主「换树顶 / 管理口令 / 拆信」→ 解锁面板展示正文与配图 → 生成海报（750×1334 含二维码与毛玻璃卡片）。
 - 截图见 `docs/screenshots/`。

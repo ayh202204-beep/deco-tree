@@ -1,5 +1,9 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
+import multer from 'multer';
 import { config } from '../config.js';
 import { db, stmts } from '../db.js';
 import {
@@ -64,6 +68,66 @@ const verifyLimiter = rateLimit({
   legacyHeaders: false,
   handler: json429('尝试次数过多，请 10 分钟后再试'),
 });
+
+// 图片上传：单 IP 每 10 分钟最多 20 张
+const uploadLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  limit: 20,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  handler: json429('传图太快啦，歇一会儿再试～'),
+});
+
+fs.mkdirSync(config.uploadDir, { recursive: true });
+
+const IMAGE_MIME_EXT = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+};
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: config.limits.imageMaxBytes, files: 1 },
+  fileFilter: (req, file, cb) => {
+    if (!IMAGE_MIME_EXT[file.mimetype]) {
+      return cb(Object.assign(new Error('只支持 jpg / png / webp / gif 图片'), { statusCode: 400 }));
+    }
+    return cb(null, true);
+  },
+});
+
+// 校验文件头，防止改后缀伪装成图片
+function sniffImage(buf) {
+  if (!buf || buf.length < 12) return false;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return true;
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return true;
+  if (buf.subarray(0, 4).toString('ascii') === 'GIF8') return true;
+  if (buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') return true;
+  return false;
+}
+
+const UPLOAD_URL_RE = /^\/uploads\/[a-f0-9]{32}\.(jpg|png|webp|gif)$/;
+
+function parseImages(raw) {
+  try {
+    const arr = JSON.parse(raw || '[]');
+    return Array.isArray(arr) ? arr.filter((x) => typeof x === 'string' && UPLOAD_URL_RE.test(x)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function removeUploadFiles(images) {
+  for (const url of images) {
+    try {
+      fs.unlinkSync(path.join(config.uploadDir, path.basename(url)));
+    } catch {
+      /* 文件可能已经被清理，忽略 */
+    }
+  }
+}
 
 /* ---------------- 工具 ---------------- */
 
@@ -159,7 +223,8 @@ treesRouter.get('/trees/:code', loadTree, (req, res) => {
       ornamentType: m.ornament_type,
       createdAt: m.created_at,
     };
-    return canRead ? { ...base, content: m.content } : base;
+    // 图片属于祝福内容的一部分：同样只有树主到点后才能看到
+    return canRead ? { ...base, content: m.content, images: parseImages(m.images) } : base;
   });
 
   return res.json({
@@ -210,13 +275,29 @@ treesRouter.post('/trees/:code/messages', postMessageLimiter, loadTree, (req, re
   const ornamentType = String(body.ornamentType || '');
   if (!ORNAMENT_TYPES.includes(ornamentType)) return fail(res, 400, '挂件类型不合法');
 
-  const rawContent = body.content;
-  if (typeof rawContent !== 'string') return fail(res, 400, '祝福内容不能为空');
+  const rawImages = body.images === undefined ? [] : body.images;
+  if (!Array.isArray(rawImages)) return fail(res, 400, '图片参数不合法');
+  if (rawImages.length > config.limits.maxImages) {
+    return fail(res, 400, `最多上传 ${config.limits.maxImages} 张图片`);
+  }
+  const images = [];
+  for (const item of rawImages) {
+    if (typeof item !== 'string' || !UPLOAD_URL_RE.test(item)) {
+      return fail(res, 400, '图片地址不合法，请重新上传');
+    }
+    const filePath = path.join(config.uploadDir, path.basename(item));
+    if (!fs.existsSync(filePath)) {
+      return fail(res, 400, '图片已失效，请重新上传');
+    }
+    images.push(item);
+  }
+
+  const rawContent = typeof body.content === 'string' ? body.content : '';
   if ([...rawContent.trim()].length > config.limits.contentMax) {
     return fail(res, 400, `祝福最多 ${config.limits.contentMax} 个字`);
   }
   const content = sanitizeText(rawContent, config.limits.contentMax);
-  if (!content) return fail(res, 400, '祝福内容不能为空');
+  if (!content && images.length === 0) return fail(res, 400, '写点祝福或者传张图片吧');
 
   try {
     const info = stmts.insertMessage.run({
@@ -225,6 +306,7 @@ treesRouter.post('/trees/:code/messages', postMessageLimiter, loadTree, (req, re
       senderName,
       ornamentType,
       content,
+      images: JSON.stringify(images),
       ipAddress: getClientIp(req),
     });
     const message = {
@@ -232,6 +314,8 @@ treesRouter.post('/trees/:code/messages', postMessageLimiter, loadTree, (req, re
       slotIndex,
       senderName,
       ornamentType,
+      content,
+      images,
       createdAt: new Date().toISOString(),
     };
     return res.status(201).json({ ok: true, message, messageCount: countMessages(treeCode) });
@@ -259,7 +343,59 @@ treesRouter.delete('/trees/:code/messages/:id', loadTree, (req, res) => {
   if (!existing) return fail(res, 404, '这个挂件已经不在树上啦');
 
   db.transaction(() => stmts.deleteMessage.run(id, req.tree.tree_code))();
+  removeUploadFiles(parseImages(existing.images));
   return res.json({ ok: true, deletedId: id });
+});
+
+/* ---------------- POST /api/trees/:code/uploads 上传祝福图片（单张 ≤5MB） ---------------- */
+
+treesRouter.post('/trees/:code/uploads', uploadLimiter, loadTree, (req, res, next) => {
+  upload.single('image')(req, res, (err) => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return fail(res, 413, `图片不能超过 ${Math.round(config.limits.imageMaxBytes / 1024 / 1024)}MB`);
+      }
+      return fail(res, 400, err.message || '上传失败');
+    }
+    const file = req.file;
+    if (!file) return fail(res, 400, '没有收到图片');
+    if (!sniffImage(file.buffer)) return fail(res, 400, '图片格式不对，换一张试试');
+
+    const ext = IMAGE_MIME_EXT[file.mimetype];
+    const filename = `${crypto.randomBytes(16).toString('hex')}${ext}`;
+    try {
+      fs.writeFileSync(path.join(config.uploadDir, filename), file.buffer);
+    } catch {
+      return fail(res, 500, '保存图片失败，请再试一次');
+    }
+    return res.status(201).json({ ok: true, url: `/uploads/${filename}`, size: file.size });
+  });
+});
+
+/* ---------------- PATCH /api/trees/:code 树主修改树顶/口令 ---------------- */
+
+treesRouter.patch('/trees/:code', loadTree, (req, res) => {
+  if (!isOwner(req.tree, req)) return fail(res, 403, '只有树主才能修改这棵树');
+  const body = req.body || {};
+  const code = req.tree.tree_code;
+  let changed = false;
+
+  if (body.topperType !== undefined) {
+    if (!TOPPER_TYPES.includes(body.topperType)) return fail(res, 400, '树顶挂件不合法');
+    stmts.updateTreeTopper.run(body.topperType, code);
+    changed = true;
+  }
+
+  if (body.passcode !== undefined) {
+    const passcode = String(body.passcode ?? '').trim();
+    if (!PASSCODE_RE.test(passcode)) return fail(res, 400, '口令需为 4~6 位数字');
+    stmts.updateTreePasscode.run(hashPasscode(passcode), code);
+    changed = true;
+  }
+
+  if (!changed) return fail(res, 400, '没有需要修改的内容');
+  const fresh = stmts.findTreeByCode.get(code);
+  return res.json({ ok: true, tree: publicTree(fresh) });
 });
 
 function countMessages(treeCode) {

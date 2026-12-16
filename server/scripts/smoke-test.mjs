@@ -1,6 +1,6 @@
 /**
  * 后端接口冒烟测试：node scripts/smoke-test.mjs [baseUrl]
- * 覆盖：建树 / 查询时间锁 / 挂祝福 / 限流 / XSS 清洗 / 越权删除 / 口令找回
+ * 覆盖：建树 / 查询时间锁 / 挂祝福 / 图片上传 / 限流 / XSS 清洗 / 越权删除 / 口令找回 / 修改树
  */
 const BASE = process.argv[2] || 'http://127.0.0.1:3100';
 
@@ -80,12 +80,12 @@ check('同槽位重复挂返回 409', dup.status === 409, `${dup.status} ${JSON.
 
 // 4. 校验
 const tooLong = await api('POST', `/api/trees/${treeCode}/messages`, {
-  body: { slotIndex: 4, senderName: '路人', ornamentType: 'glove', content: '字'.repeat(301) },
+  body: { slotIndex: 4, senderName: '路人', ornamentType: 'glove', content: '字'.repeat(2001) },
   headers: { 'x-forwarded-for': uniqueIp() },
 });
-check('超过 300 字返回 400', tooLong.status === 400, `${tooLong.status}`);
+check('超过 2000 字返回 400', tooLong.status === 400, `${tooLong.status}`);
 const badSlot = await api('POST', `/api/trees/${treeCode}/messages`, {
-  body: { slotIndex: 20, senderName: '路人', ornamentType: 'glove', content: 'hi' },
+  body: { slotIndex: 15, senderName: '路人', ornamentType: 'glove', content: 'hi' },
   headers: { 'x-forwarded-for': uniqueIp() },
 });
 check('槽位越界返回 400', badSlot.status === 400, `${badSlot.status}`);
@@ -99,7 +99,7 @@ check('非法挂件类型返回 400', badOrn.status === 400, `${badOrn.status}`)
 let limited = false;
 for (let i = 0; i < 6; i += 1) {
   const r = await api('POST', `/api/trees/${treeCode}/messages`, {
-    body: { slotIndex: 10 + i, senderName: '刷屏机', ornamentType: 'gift', content: `第${i}条` },
+    body: { slotIndex: 6 + i, senderName: '刷屏机', ornamentType: 'gift', content: `第${i}条` },
     headers: { 'x-forwarded-for': postIp },
   });
   if (r.status === 429) limited = true;
@@ -120,6 +120,58 @@ const verifyBad = await api('POST', `/api/trees/${treeCode}/verify`, { body: { p
 check('错误口令返回 403', verifyBad.status === 403, `${verifyBad.status}`);
 const verifyOk = await api('POST', `/api/trees/${treeCode}/verify`, { body: { passcode: '1234' } });
 check('正确口令返回 ownerToken', verifyOk.status === 200 && verifyOk.body?.ownerToken === ownerToken, `${verifyOk.status}`);
+
+// 7.5 图片上传 + 2000 字正文
+const png = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64'
+);
+async function upload(file, filename, type) {
+  const fd = new FormData();
+  fd.append('image', new Blob([file], { type }), filename);
+  const res = await fetch(`${BASE}/api/trees/${treeCode}/uploads`, {
+    method: 'POST',
+    body: fd,
+    headers: { 'x-forwarded-for': uniqueIp() },
+  });
+  let json = null;
+  try {
+    json = await res.json();
+  } catch {
+    /* 非 JSON */
+  }
+  return { status: res.status, body: json };
+}
+const upOk = await upload(png, 'tiny.png', 'image/png');
+check('上传图片返回 201', upOk.status === 201 && /^\/uploads\/[a-f0-9]{32}\.png$/.test(upOk.body?.url || ''), JSON.stringify(upOk.body));
+const upBad = await upload(Buffer.from('not-an-image'), 'fake.png', 'image/png');
+check('伪装图片被文件头校验拦截', upBad.status === 400, `${upBad.status}`);
+const bigPng = Buffer.concat([png, Buffer.alloc(1024 * 1024 * 5)]);
+const upBig = await upload(bigPng, 'big.png', 'image/png');
+check('超过 5MB 返回 413', upBig.status === 413, `${upBig.status}`);
+
+const mImg = await api('POST', `/api/trees/${treeCode}/messages`, {
+  body: { slotIndex: 2, senderName: '图图', ornamentType: 'cupcake', content: '字'.repeat(2000), images: [upOk.body.url] },
+  headers: { 'x-forwarded-for': uniqueIp() },
+});
+check('2000 字 + 配图挂祝福返回 201', mImg.status === 201, JSON.stringify(mImg.body));
+const badImg = await api('POST', `/api/trees/${treeCode}/messages`, {
+  body: { slotIndex: 5, senderName: '图图', ornamentType: 'cupcake', content: 'x', images: ['/etc/passwd'] },
+  headers: { 'x-forwarded-for': uniqueIp() },
+});
+check('非法图片地址返回 400', badImg.status === 400, `${badImg.status}`);
+const lockedImg = await api('GET', `/api/trees/${treeCode}`, { token: ownerToken });
+check('未解锁时图片同样不下发', lockedImg.body?.messages?.every((m) => !('images' in m)));
+
+// 7.6 树主修改树顶 / 口令
+const patchNoAuth = await api('PATCH', `/api/trees/${treeCode}`, { body: { topperType: 'hat' } });
+check('未带 token 修改树返回 403', patchNoAuth.status === 403, `${patchNoAuth.status}`);
+const patchTopper = await api('PATCH', `/api/trees/${treeCode}`, { token: ownerToken, body: { topperType: 'hat' } });
+check('树主更换树顶返回 200', patchTopper.status === 200 && patchTopper.body?.tree?.topperType === 'hat', JSON.stringify(patchTopper.body));
+const patchPass = await api('PATCH', `/api/trees/${treeCode}`, { token: ownerToken, body: { passcode: '8899' } });
+check('树主修改口令返回 200', patchPass.status === 200, `${patchPass.status}`);
+const verifyNew = await api('POST', `/api/trees/${treeCode}/verify`, { body: { passcode: '8899' } });
+check('新口令可用于找回管理权', verifyNew.status === 200 && verifyNew.body?.ownerToken === ownerToken, `${verifyNew.status}`);
 
 // 8. 异常路径
 const notFound = await api('GET', '/api/trees/000000');

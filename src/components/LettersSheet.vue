@@ -38,7 +38,10 @@
                   <button class="letter-del" type="button" @click="askDelete(m)">拆下</button>
                 </div>
                 <p v-if="unlocked && m.content" class="letter-content">{{ m.content }}</p>
-                <p v-else class="letter-content locked-text">
+                <div v-if="unlocked && m.images && m.images.length" class="letter-imgs">
+                  <img v-for="src in m.images" :key="src" :src="src" alt="祝福配图" loading="lazy" />
+                </div>
+                <p v-if="!unlocked" class="letter-content locked-text">
                   <span class="blur-line"></span>
                   <span class="blur-line short"></span>
                   <span class="locked-tip">到点才能拆开</span>
@@ -304,5 +307,19 @@ function askDelete(m) {
 .ls-enter-from,
 .ls-leave-to {
   opacity: 0;
+}
+.letter-imgs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+}
+.letter-imgs img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
 }
 </style>

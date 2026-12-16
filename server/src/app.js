@@ -42,6 +42,16 @@ export function createApp() {
     res.status(404).json({ ok: false, error: '接口不存在' });
   });
 
+  // ---------- 用户上传的祝福图片（随机文件名，可长缓存） ----------
+  app.use(
+    '/uploads',
+    express.static(config.uploadDir, {
+      fallthrough: false,
+      immutable: true,
+      maxAge: '30d',
+    })
+  );
+
   // ---------- 前端静态资源（Express 直接托管 dist/） ----------
   const distDir = config.clientDist;
   const indexHtml = path.join(distDir, 'index.html');
@@ -101,6 +111,9 @@ export function createApp() {
     }
     if (err?.status === 404) {
       return res.status(404).json({ ok: false, error: '资源不存在' });
+    }
+    if (err?.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({ ok: false, error: '图片不能超过 5MB' });
     }
     console.error('[server] unhandled:', err);
     return res.status(500).json({ ok: false, error: '服务器开小差了，稍后再试' });

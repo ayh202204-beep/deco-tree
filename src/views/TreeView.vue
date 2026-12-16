@@ -66,9 +66,10 @@
         </div>
       </div>
 
-      <!-- 底部操作区 -->
+      <!-- 底部操作区：树主 / 访客两套入口 -->
       <div v-if="ready" class="bottom">
-        <button class="poster-btn" type="button" @click="posterVisible = true">
+        <!-- 树主：主按钮生成海报 -->
+        <button v-if="isOwner" class="poster-btn" type="button" @click="posterVisible = true">
           <svg viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="4" width="18" height="16" rx="2.5" />
             <circle cx="8.5" cy="9.5" r="1.6" />
@@ -76,13 +77,28 @@
           </svg>
           生成分享海报
         </button>
+        <!-- 访客：主按钮直接挂祝福 -->
+        <button v-else class="poster-btn" type="button" @click="guestGreet">
+          <svg viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="8" width="18" height="13" rx="2" />
+            <path d="M12 8v13M3 12h18" />
+            <path d="M12 8c-2.5 0-4.5-1.5-4.5-3S10 2.5 12 8zM12 8c2.5 0 4.5-1.5 4.5-3S14 2.5 12 8z" />
+          </svg>
+          给 TA 挂个祝福
+        </button>
         <div class="sub-actions">
-          <button v-if="isOwner" class="sub-btn" type="button" @click="lettersVisible = true">
-            <span class="dot"></span>
-            {{ unlockedNow ? `拆信 · 已挂 ${messages.length}/20` : `拆信 · ${countdownShort}` }}
-          </button>
-          <router-link v-else class="sub-btn" to="/">我也要种一棵树</router-link>
-          <button class="sub-btn" type="button" @click="menuVisible = true">更多</button>
+          <template v-if="isOwner">
+            <button class="sub-btn" type="button" @click="lettersVisible = true">
+              <span class="dot"></span>
+              {{ unlockedNow ? `拆信 · 已挂 ${messages.length}/${slotCount}` : `拆信 · ${countdownShort}` }}
+            </button>
+            <button class="sub-btn" type="button" @click="openTopperModal">换树顶</button>
+            <button class="sub-btn" type="button" @click="openPasscodeModal">管理口令</button>
+          </template>
+          <template v-else>
+            <router-link class="sub-btn" to="/">我也要种一棵树</router-link>
+            <button class="sub-btn" type="button" @click="posterVisible = true">生成海报</button>
+          </template>
         </div>
       </div>
 
@@ -172,6 +188,61 @@
         </div>
       </transition>
 
+      <!-- 换树顶 -->
+      <transition name="fade">
+        <div v-if="topperVisible" class="modal-mask" @click.self="topperVisible = false">
+          <div class="modal-card">
+            <p class="modal-eyebrow">树主专属</p>
+            <h3 class="modal-title">换一个树顶挂件</h3>
+            <div class="topper-grid">
+              <button
+                v-for="t in TOPPERS"
+                :key="t.id"
+                type="button"
+                class="topper-opt"
+                :class="{ active: topperDraft === t.id }"
+                @click="topperDraft = t.id"
+              >
+                <img :src="t.art" :alt="t.name" />
+                <span>{{ t.name }}</span>
+              </button>
+            </div>
+            <button class="modal-primary" type="button" :disabled="savingTopper" @click="saveTopper">
+              {{ savingTopper ? '保存中…' : '保存树顶' }}
+            </button>
+            <button class="modal-ghost" type="button" @click="topperVisible = false">取消</button>
+          </div>
+        </div>
+      </transition>
+
+      <!-- 管理口令 -->
+      <transition name="fade">
+        <div v-if="passcodeVisible" class="modal-mask" @click.self="passcodeVisible = false">
+          <div class="modal-card">
+            <p class="modal-eyebrow">树主专属</p>
+            <h3 class="modal-title">管理口令</h3>
+            <p class="modal-desc">
+              这棵树的树号是 <strong style="color: var(--warm)">{{ tree.treeCode }}</strong>。<br />
+              换手机或清微信缓存后，用 4~6 位数字口令找回管理权。
+            </p>
+            <input
+              v-model="newPasscode"
+              class="modal-input code-input"
+              type="tel"
+              inputmode="numeric"
+              maxlength="6"
+              placeholder="输入新口令（不改就留空）"
+              @input="onNewPasscodeInput"
+            />
+            <p v-if="passcodeError" class="modal-error">{{ passcodeError }}</p>
+            <button class="modal-primary" type="button" :disabled="savingPasscode" @click="savePasscode">
+              {{ savingPasscode ? '保存中…' : '修改口令' }}
+            </button>
+            <button class="modal-ghost" type="button" @click="passcodeVisible = false">取消</button>
+          </div>
+        </div>
+      </transition>
+
       <!-- 更多菜单 -->
       <transition name="fade">
         <div v-if="menuVisible" class="modal-mask menu-mask" @click.self="menuVisible = false">
@@ -186,6 +257,12 @@
             </button>
             <button v-if="!isOwner" class="menu-item" type="button" @click="openVerifyModal">
               <span>我是树主 · 用口令找回管理权</span><span class="menu-hint">换设备</span>
+            </button>
+            <button v-if="isOwner" class="menu-item" type="button" @click="openTopperModal">
+              <span>换一个树顶挂件</span><span class="menu-hint">{{ topper.name }}</span>
+            </button>
+            <button v-if="isOwner" class="menu-item" type="button" @click="openPasscodeModal">
+              <span>管理口令</span><span class="menu-hint">换设备找回</span>
             </button>
             <button class="menu-item" type="button" @click="onToggleMusic">
               <span>背景音乐</span><span class="menu-hint">{{ musicOn ? '已开启 ♪' : '已关闭' }}</span>
@@ -212,7 +289,7 @@ import WriteSheet from '../components/WriteSheet.vue';
 import LettersSheet from '../components/LettersSheet.vue';
 import PosterModal from '../components/PosterModal.vue';
 import { api } from '../lib/api.js';
-import { getOrnament, getTopper } from '../lib/ornaments.js';
+import { TOPPERS, getOrnament, getTopper } from '../lib/ornaments.js';
 import { SLOTS } from '../lib/slots.js';
 import {
   getOwnerToken,
@@ -249,7 +326,8 @@ const messages = ref([]);
 const isOwner = ref(false);
 const serverUnlocked = ref(false);
 const unlockTime = ref('');
-const maxLength = ref(300);
+const maxLength = ref(2000);
+const slotCount = ref(15);
 let serverOffset = 0;
 const ready = computed(() => !loadError.value && Boolean(tree.value.ownerName));
 
@@ -289,6 +367,7 @@ async function load(silent = false) {
     serverUnlocked.value = Boolean(data.unlocked);
     unlockTime.value = data.unlockTime;
     if (data.maxContentLength) maxLength.value = data.maxContentLength;
+    if (data.slotCount) slotCount.value = data.slotCount;
     if (data.serverTime) serverOffset = new Date(data.serverTime).getTime() - Date.now();
     // 本机存的 token 已失效（比如树被重建），清掉避免反复携带
     if (token && !data.isOwner) removeOwnerToken(code.value);
@@ -317,6 +396,17 @@ const writeVisible = ref(false);
 const writeSlot = ref(0);
 const submitting = ref(false);
 
+// 访客主按钮：自动选中第一个空槽位并拉起写祝福抽屉
+function guestGreet() {
+  const empty = SLOTS.find((s) => !msgMap.value.has(s.index));
+  if (!empty) {
+    showToast('树上的位置都挂满啦，等树主再种一棵吧');
+    return;
+  }
+  writeSlot.value = empty.index;
+  writeVisible.value = true;
+}
+
 function onSlotClick(slot) {
   const existing = msgAt(slot.index);
   if (existing) {
@@ -337,7 +427,19 @@ async function submitMessage(payload) {
   if (submitting.value) return;
   submitting.value = true;
   try {
-    await api.postMessage(code.value, payload);
+    const files = payload.imageFiles || [];
+    const images = [];
+    for (const file of files) {
+      const uploaded = await api.uploadImage(code.value, file);
+      images.push(uploaded.url);
+    }
+    await api.postMessage(code.value, {
+      slotIndex: payload.slotIndex,
+      senderName: payload.senderName,
+      ornamentType: payload.ornamentType,
+      content: payload.content,
+      images,
+    });
     writeVisible.value = false;
     showToast('挂好啦！平安夜 20:00 树主就能拆开');
     await load(true);
@@ -430,6 +532,67 @@ async function submitVerify() {
     verifyError.value = err?.message || '校验失败，请稍后再试';
   } finally {
     verifying.value = false;
+  }
+}
+
+/* ---------------- 树主：换树顶 ---------------- */
+const topperVisible = ref(false);
+const topperDraft = ref('snowman');
+const savingTopper = ref(false);
+
+function openTopperModal() {
+  menuVisible.value = false;
+  topperDraft.value = tree.value.topperType || 'snowman';
+  topperVisible.value = true;
+}
+
+async function saveTopper() {
+  if (savingTopper.value) return;
+  savingTopper.value = true;
+  try {
+    const data = await api.updateTree(code.value, { topperType: topperDraft.value }, getOwnerToken(code.value));
+    tree.value = { ...tree.value, ...data.tree };
+    topperVisible.value = false;
+    showToast('树顶已经换好啦');
+  } catch (err) {
+    showToast(err?.message || '保存失败，请稍后再试');
+  } finally {
+    savingTopper.value = false;
+  }
+}
+
+/* ---------------- 树主：管理口令 ---------------- */
+const passcodeVisible = ref(false);
+const newPasscode = ref('');
+const passcodeError = ref('');
+const savingPasscode = ref(false);
+
+function openPasscodeModal() {
+  menuVisible.value = false;
+  newPasscode.value = '';
+  passcodeError.value = '';
+  passcodeVisible.value = true;
+}
+function onNewPasscodeInput(e) {
+  newPasscode.value = String(e.target.value || '').replace(/\D/g, '').slice(0, 6);
+  passcodeError.value = '';
+}
+async function savePasscode() {
+  if (savingPasscode.value) return;
+  if (!/^\d{4,6}$/.test(newPasscode.value)) {
+    passcodeError.value = '口令需为 4~6 位数字';
+    return;
+  }
+  savingPasscode.value = true;
+  passcodeError.value = '';
+  try {
+    await api.updateTree(code.value, { passcode: newPasscode.value }, getOwnerToken(code.value));
+    passcodeVisible.value = false;
+    showToast('口令已更新，请牢记新口令');
+  } catch (err) {
+    passcodeError.value = err?.message || '修改失败，请稍后再试';
+  } finally {
+    savingPasscode.value = false;
   }
 }
 
@@ -830,10 +993,10 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
 }
 
 .slot-empty {
-  width: calc(var(--u) * 62);
-  height: calc(var(--u) * 62);
+  width: calc(var(--u) * 56);
+  height: calc(var(--u) * 56);
   border-radius: 50%;
-  border: calc(var(--u) * 2.5) dashed rgba(255, 255, 255, 0.78);
+  border: calc(var(--u) * 2.2) dashed rgba(255, 255, 255, 0.78);
   background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04));
   box-shadow: 0 0 calc(var(--u) * 20) rgba(255, 240, 200, 0.2), inset 0 0 calc(var(--u) * 14) rgba(255, 255, 255, 0.12);
   display: grid;
@@ -841,7 +1004,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
   animation: breathe 2.8s ease-in-out infinite;
 }
 .slot-plus {
-  font-size: calc(var(--u) * 40);
+  font-size: calc(var(--u) * 34);
   font-weight: 200;
   line-height: 1;
   color: rgba(255, 255, 255, 0.92);
@@ -854,8 +1017,8 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
 }
 
 .occupant {
-  width: calc(var(--u) * 62);
-  height: calc(var(--u) * 62);
+  width: calc(var(--u) * 56);
+  height: calc(var(--u) * 56);
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -865,22 +1028,30 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
   animation: pop-in 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 .occupant img {
-  width: calc(var(--u) * 42);
-  height: calc(var(--u) * 42);
+  width: calc(var(--u) * 38);
+  height: calc(var(--u) * 38);
+  object-fit: contain;
   pointer-events: none;
 }
 .occupant-name {
   position: absolute;
-  top: calc(100% + var(--u) * 2);
+  top: calc(100% + var(--u) * 1);
   left: 50%;
   transform: translateX(-50%);
-  max-width: calc(var(--u) * 100);
+  max-width: calc(var(--u) * 110);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: calc(var(--u) * 18);
-  color: rgba(255, 248, 232, 0.94);
-  text-shadow: 0 calc(var(--u) * 1) calc(var(--u) * 4) rgba(3, 12, 32, 0.9), 0 0 calc(var(--u) * 10) rgba(3, 12, 32, 0.8);
+  padding: calc(var(--u) * 1) calc(var(--u) * 7);
+  border-radius: 999px;
+  background: rgba(3, 10, 26, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  font-size: calc(var(--u) * 17);
+  line-height: 1.35;
+  color: rgba(255, 248, 232, 0.96);
+  text-shadow: 0 calc(var(--u) * 1) calc(var(--u) * 3) rgba(3, 12, 32, 0.85);
 }
 
 /* ---------- 底部 ---------- */
@@ -1005,6 +1176,43 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
 }
+.topper-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  margin: 14px 0 18px;
+}
+.topper-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 2px;
+  min-width: 0;
+  border-radius: 14px;
+  border: 2px solid transparent;
+  background: rgba(255, 255, 255, 0.06);
+  transition: all 0.16s ease;
+}
+.topper-opt img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+}
+.topper-opt span {
+  font-size: 10px;
+  white-space: nowrap;
+  color: rgba(255, 244, 220, 0.68);
+}
+.topper-opt.active {
+  border-color: var(--warm);
+  background: rgba(255, 207, 122, 0.16);
+  box-shadow: 0 0 16px rgba(255, 207, 122, 0.28);
+}
+.topper-opt.active span {
+  color: var(--warm);
+}
+
 .modal-card {
   width: min(100%, 340px);
   border-radius: 24px;
