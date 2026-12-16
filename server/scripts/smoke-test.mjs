@@ -309,6 +309,13 @@ const mAnonFrom = await api('POST', `/api/trees/${featCode}/messages`, {
 });
 check('匿名祝福不保存串门树号', mAnonFrom.status === 201 && !mAnonFrom.body?.message?.fromTree, JSON.stringify(mAnonFrom.body));
 
+// 前端选了挂件/信纸但没选点歌时，payload 里 song 是 null —— 必须正常挂上（曾因 typeof null === 'object' 导致 500）
+const mNullSong = await api('POST', `/api/trees/${featCode}/messages`, {
+  body: { slotIndex: 4, senderName: '路人', ornamentType: 'ball', content: '没点歌', paper: 'kraft', song: null, images: [], voiceUrl: '' },
+  headers: { 'x-forwarded-for': uniqueIp() },
+});
+check('song 为 null 时正常挂祝福', mNullSong.status === 201 && !mNullSong.body?.message?.song, `${mNullSong.status} ${JSON.stringify(mNullSong.body)}`);
+
 const mBadPaper = await api('POST', `/api/trees/${featCode}/messages`, {
   body: { slotIndex: 2, senderName: 'x', ornamentType: 'ball', content: 'hi', paper: 'gold' },
   headers: { 'x-forwarded-for': uniqueIp() },

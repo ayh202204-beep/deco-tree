@@ -20,7 +20,7 @@
       <div class="frame">
         <!-- 图层 2 / 3：雪松树身 + 树顶挂件（相对树身容器定位，适配任意全面屏比例） -->
         <div class="tree-zone">
-          <img class="layer-tree" src="/tree.png" alt="" draggable="false" />
+          <img class="layer-tree" src="/tree.webp" alt="" draggable="false" />
           <img class="layer-topper" :src="topper.art" alt="" draggable="false" />
 
           <!-- 15 个树身槽位 -->

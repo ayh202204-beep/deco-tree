@@ -20,7 +20,7 @@
   <!-- 导出节点：固定屏幕外，750x1334 逻辑像素，等待 html2canvas 抓帧 -->
   <div ref="nodeRef" class="poster-node" aria-hidden="true">
     <img class="p-bg" src="/art/bg.svg" alt="" />
-    <img class="p-tree" src="/tree.png" alt="" />
+    <img class="p-tree" src="/tree.webp" alt="" />
     <img v-if="topper" class="p-topper" :src="topper.art" alt="" />
 
     <div

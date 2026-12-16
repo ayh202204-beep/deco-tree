@@ -22,7 +22,7 @@ deco-tree/
 ├── index.html                  # Vite 入口（无外链字体，微信里不卡）
 ├── package.json / vite.config.js   # 前端依赖与构建（base '/'，产物 dist/）
 ├── public/
-│   ├── tree.png / hat.png      # 原仓库真实树图与圣诞帽
+│   ├── tree.webp / tree.png    # 原仓库真实树图（WebP 113KB，PNG 原图保留）/ hat.png 圣诞帽
 │   ├── icons/*.png             # 原仓库 11 个挂件贴纸
 │   ├── emoji/                  # Fluent Emoji 3D 素材（MIT）：41 个挂件 + 5 个树顶 + 9 个贴纸 + 界面图标
 │   ├── art/                    # bg.svg × 3 套冬夜皮肤（极光 / 暖橙 / 粉紫）+ 4 个 SVG 树顶挂件
@@ -44,7 +44,7 @@ deco-tree/
 │   │   ├── cleanup.js          # 定时清理未被留言引用的孤儿图片 / 语音
 │   │   ├── security.js         # scrypt 口令、token 常量时间比对、XSS 清洗
 │   │   └── routes/trees.js     # 9 个 API + 限流 + 服务端时间锁
-│   ├── scripts/                # smoke-test.mjs（61 项）、backup.mjs、backup.sh
+│   ├── scripts/                # smoke-test.mjs（62 项）、backup.mjs、backup.sh
 │   ├── .env.example
 │   └── data/                   # SQLite 数据（已 gitignore）
 ├── deploy/
@@ -88,6 +88,8 @@ npm run build              # 产出 dist/
 | `/api/trees/:code/uploads` | POST | 上传配图（multipart 字段 `file`），jpg/png/webp/gif，单张 ≤5MB；`?kind=voice` 上传语音（webm/m4a/ogg，≤5MB）；服务端校验文件头；返回 `/uploads/xxx` |
 | `/api/trees/:code` | PATCH | 树主修改 `topperType` / `theme` / `prompt` 或 `passcode`（改口令会轮换 token），需 `x-owner-token` |
 
+首屏性能：`tree.png` 4.3MB→`tree.webp` 113KB、挂件 PNG 2.2MB→WebP 81KB，服务端开启 gzip（JS 121KB→47KB），隧道/弱网下首页二次加载约 0.4s。
+
 安全要点：`UNLOCK_TIME` 只由服务端判定（未到点时留言的 `content`、`images`、`song`、`voiceUrl` 都不下发；匿名祝福不保存真实昵称与串门树号；回执令牌 128 位随机、只在提交时下发一次）；口令 scrypt 加盐哈希，连续 5 次错误按树锁定 1 小时；改口令会轮换 `owner_token`，旧 token 立即失效；token 用 `timingSafeEqual` 比较；所有接口 `Cache-Control: no-store`；`trust proxy = 1` 从 Cloudflare 转发头取真实 IP；上传做 MIME + 文件头双重校验。
 
 ## 环境变量（`server/.env`）
@@ -110,7 +112,7 @@ npm run build              # 产出 dist/
 
 ## 验收记录（本地已实测）
 
-- 后端 `node scripts/smoke-test.mjs http://127.0.0.1:3200`：**61 项全部通过**（槽位冲突、2000 字上限、越界挂件、图片/语音上传与伪装拦截、限流 429、越权删除 403、口令找回、连续错误口令按树锁定、改口令轮换 token 且旧 token 失效、时间锁剥离正文/图片/点歌/语音、匿名不落昵称与串门树号、自定义提问与皮肤、回执与回信权限等）。
+- 后端 `node scripts/smoke-test.mjs http://127.0.0.1:3200`：**62 项全部通过**（槽位冲突、2000 字上限、越界挂件、图片/语音上传与伪装拦截、限流 429、越权删除 403、口令找回、连续错误口令按树锁定、改口令轮换 token 且旧 token 失效、时间锁剥离正文/图片/点歌/语音、匿名不落昵称与串门树号、自定义提问与皮肤、回执与回信权限、`song: null` 正常挂祝福等）。
 - 解锁实例（`UNLOCK_TIME` 设为过去）：树主拆信默认「翻卡」逐封拆开，信件按写信人选的信纸皮肤渲染，点歌显示黑胶卡；贴贴纸 / 写回信后，访客再次打开该树，挂件亮起「✉ TA 回复了你」，点开可看到自己的祝福与树主回应；「生成拆信报告」输出 750×1334 年度报告长图。
 - 前端 390×844 实测：首页可选题提问（预设模板）与三种冬夜皮肤；彩灯随挂件数量 3 / 8 / 15 逐层点亮，满树触发流星；到点瞬间播放 5 秒 Canvas 烟花；访客写祝福可选信纸、点歌、录音（最多 30 秒，不支持的设备自动隐藏）与「留下我的树号」串门。
 - 前端端到端（Playwright 390×844 微信尺寸）：首页建树 → 自动跳转 `/t/:code` → 访客主按钮「给 TA 挂个祝福」→ 推荐语/配图上传/挂祝福 → 树主「布置树 / 管理口令 / 拆信」→ 解锁面板展示正文与配图 → 生成海报（750×1334 含二维码与毛玻璃卡片）。

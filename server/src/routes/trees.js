@@ -240,7 +240,8 @@ function publicTree(tree) {
 
 // 点歌卡：三项任一有值才算一首歌，标题必填
 function parseSong(body) {
-  const raw = body && typeof body.song === 'object' ? body.song : {};
+  // 注意 typeof null === 'object'：前端未选点歌时传的是 song: null，必须判空
+  const raw = body && body.song && typeof body.song === 'object' && !Array.isArray(body.song) ? body.song : {};
   const title = sanitizeName(raw.title, config.limits.songTitleMax);
   if (!title) return null;
   return {

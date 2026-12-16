@@ -1,4 +1,5 @@
 import express from 'express';
+import compression from 'compression';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
@@ -9,6 +10,9 @@ export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   if (config.trustProxy !== false) app.set('trust proxy', config.trustProxy);
+
+  // gzip 压缩 JS/CSS/HTML/JSON，弱网与隧道下首屏明显更快（图片本身已压缩，自动跳过）
+  app.use(compression({ threshold: 512 }));
 
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
