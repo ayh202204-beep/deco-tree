@@ -1,10 +1,14 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import HomeView from '../views/HomeView.vue';
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', name: 'home', component: HomeView, meta: { title: '圣诞树留言箱' } },
+    {
+      path: '/',
+      name: 'home',
+      component: () => import('../views/HomeView.vue'),
+      meta: { title: '圣诞树留言箱' },
+    },
     {
       path: '/t/:code(\\d{6})',
       name: 'tree',

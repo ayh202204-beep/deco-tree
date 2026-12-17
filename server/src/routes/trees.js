@@ -1,8 +1,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { Router } from 'express';
-import { rateLimit } from 'express-rate-limit';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import multer from 'multer';
 import { config } from '../config.js';
 import { db, stmts } from '../db.js';
@@ -84,54 +85,46 @@ export const treesRouter = Router();
 
 /* ---------------- 限流器 ---------------- */
 
+// 真实客户端 IP：走 Cloudflare Tunnel 时 req.ip 往往是 127.0.0.1 / cloudflared 的地址，
+// 全站会被识别成同一个 IP 一起被限流。优先取 CF-Connecting-IP，再退回 trust proxy 解析的 IP。
+export function getClientIp(req) {
+  if (config.trustCfHeader) {
+    const cf = String(req.headers['cf-connecting-ip'] || '').trim();
+    if (cf && net.isIP(cf)) return cf;
+  }
+  return req.ip || req.socket?.remoteAddress || 'unknown';
+}
+
+// IPv6 按 /56 归并，避免同一用户轮换地址绕过限流
+const clientKey = (req) => {
+  const ip = getClientIp(req);
+  return net.isIP(ip) ? ipKeyGenerator(ip) : ip;
+};
+
+const limiter = (windowMs, limit, message) =>
+  rateLimit({
+    windowMs,
+    limit,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator: clientKey,
+    handler: json429(message),
+  });
+
 const json429 = (message) => (req, res) => {
   res.status(429).json({ ok: false, error: message });
 };
 
 // 挂祝福：单 IP 每分钟 N 次
-const postMessageLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  limit: config.limits.postPerMinute,
-  standardHeaders: 'draft-8',
-  legacyHeaders: false,
-  handler: json429('挂得太快啦，歇一会儿再试～'),
-});
-
+const postMessageLimiter = limiter(60 * 1000, config.limits.postPerMinute, '挂得太快啦，歇一会儿再试～');
 // 建树：单 IP 每小时最多 N 棵，避免刷库
-const createTreeLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000,
-  limit: config.limits.createPerHour,
-  standardHeaders: 'draft-8',
-  legacyHeaders: false,
-  handler: json429('创建的树太多啦，稍后再来试试'),
-});
-
+const createTreeLimiter = limiter(60 * 60 * 1000, config.limits.createPerHour, '创建的树太多啦，稍后再来试试');
 // 口令校验：防暴力枚举
-const verifyLimiter = rateLimit({
-  windowMs: 10 * 60 * 1000,
-  limit: 10,
-  standardHeaders: 'draft-8',
-  legacyHeaders: false,
-  handler: json429('尝试次数过多，请 10 分钟后再试'),
-});
-
+const verifyLimiter = limiter(10 * 60 * 1000, 10, '尝试次数过多，请 10 分钟后再试');
 // 媒体上传：单 IP 每 10 分钟最多 20 个
-const uploadLimiter = rateLimit({
-  windowMs: 10 * 60 * 1000,
-  limit: 20,
-  standardHeaders: 'draft-8',
-  legacyHeaders: false,
-  handler: json429('传得太快啦，歇一会儿再试～'),
-});
-
+const uploadLimiter = limiter(10 * 60 * 1000, 20, '传得太快啦，歇一会儿再试～');
 // 回执查询：只持有者自己会查，给个宽松的上限防撞库
-const receiptLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  limit: 60,
-  standardHeaders: 'draft-8',
-  legacyHeaders: false,
-  handler: json429('查询太频繁，稍后再试'),
-});
+const receiptLimiter = limiter(60 * 1000, 60, '查询太频繁，稍后再试');
 
 fs.mkdirSync(config.uploadDir, { recursive: true });
 
@@ -220,7 +213,19 @@ function removeUploadFiles(urls) {
 
 const isUnlocked = () => Date.now() >= config.unlockTime.getTime();
 
-const getClientIp = (req) => req.ip || req.socket?.remoteAddress || null;
+/* ---------- 分页：每页 15 个槽位，前面的页挂满才开下一页 ---------- */
+const PER_PAGE = config.limits.slotCount;
+const MAX_SLOTS = PER_PAGE * config.limits.maxPages;
+
+function pageInfo(treeCode) {
+  const { n, maxSlot } = stmts.countMessages.get(treeCode);
+  const openSlots = Math.min(MAX_SLOTS, (Math.floor(n / PER_PAGE) + 1) * PER_PAGE);
+  const pageCount = Math.min(
+    config.limits.maxPages,
+    Math.max(Math.floor(Math.max(maxSlot, 0) / PER_PAGE) + 1, Math.ceil(openSlots / PER_PAGE))
+  );
+  return { count: n, openSlots, pageCount };
+}
 
 function isOwner(tree, req) {
   const token = req.get('x-owner-token');
@@ -316,6 +321,7 @@ treesRouter.get('/trees/:code', loadTree, (req, res) => {
   const { tree } = req;
   const owner = isOwner(tree, req);
   const unlocked = isUnlocked();
+  const pages = pageInfo(tree.tree_code);
 
   // 核心时间锁：未到点，一律不下发正文（即便是树主）
   // 到点后也仅树主可见正文，好友侧永远只能看到"挂件 + 署名"
@@ -362,6 +368,10 @@ treesRouter.get('/trees/:code', loadTree, (req, res) => {
     serverTime: new Date().toISOString(),
     unlockTime: config.unlockTime.toISOString(),
     slotCount: config.limits.slotCount,
+    slotsPerPage: PER_PAGE,
+    maxSlots: MAX_SLOTS,
+    openSlots: pages.openSlots,
+    pageCount: pages.pageCount,
     maxContentLength: config.limits.contentMax,
     voiceMaxSec: config.limits.voiceMaxSec,
   });
@@ -404,8 +414,11 @@ treesRouter.post('/trees/:code/messages', postMessageLimiter, loadTree, (req, re
   const treeCode = req.tree.tree_code;
 
   const slotIndex = Number(body.slotIndex);
-  if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= config.limits.slotCount) {
+  if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= MAX_SLOTS) {
     return fail(res, 400, '槽位编号不合法');
+  }
+  if (slotIndex >= pageInfo(treeCode).openSlots) {
+    return fail(res, 400, '这一页还没开放，先把前面的位置挂满吧');
   }
 
   const anonymous = body.anonymous === true;
@@ -530,6 +543,29 @@ treesRouter.delete('/trees/:code/messages/:id', loadTree, (req, res) => {
   return res.json({ ok: true, deletedId: id });
 });
 
+/* ---------------- DELETE /api/trees/:code/messages/:id/mine 访客解锁前撤回 ---------------- */
+
+treesRouter.delete('/trees/:code/messages/:id/mine', receiptLimiter, loadTree, (req, res) => {
+  // 服务端强校验时间锁：平安夜到点后禁止访客撤回，防止拆信后篡改历史
+  if (isUnlocked()) return fail(res, 423, '平安夜已到，祝福已拆封，不能再撤回啦');
+
+  const token = String(req.get('x-receipt-token') || '').trim();
+  if (!RECEIPT_RE.test(token)) return fail(res, 403, '缺少有效的回执凭证');
+
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return fail(res, 400, '挂件编号不合法');
+
+  const existing = stmts.findMessageById.get(id, req.tree.tree_code);
+  if (!existing) return fail(res, 404, '这条祝福已经不在树上啦');
+  if (!existing.receipt_token || !safeEqual(token, existing.receipt_token)) {
+    return fail(res, 403, '只能撤回你自己挂上的祝福');
+  }
+
+  db.transaction(() => stmts.deleteMessage.run(id, req.tree.tree_code))();
+  removeUploadFiles([...parseImages(existing.images), existing.voice_url]);
+  return res.json({ ok: true, deletedId: id });
+});
+
 /* ---------------- POST /api/trees/:code/messages/:id/reply 树主回信 ---------------- */
 
 treesRouter.post('/trees/:code/messages/:id/reply', loadTree, (req, res) => {
@@ -619,20 +655,46 @@ treesRouter.patch('/trees/:code', loadTree, (req, res) => {
   let changed = false;
   let newOwnerToken = null;
 
-  // 外观三项可以任意组合修改，未传的沿用原值
-  if (body.topperType !== undefined || body.prompt !== undefined || body.theme !== undefined) {
+  // 外观与昵称四项可以任意组合修改，未传的沿用原值
+  if (
+    body.ownerName !== undefined ||
+    body.topperType !== undefined ||
+    body.prompt !== undefined ||
+    body.theme !== undefined
+  ) {
+    const ownerName =
+      body.ownerName !== undefined
+        ? sanitizeName(body.ownerName, config.limits.ownerNameMax)
+        : req.tree.owner_name;
+    if (!ownerName) return fail(res, 400, '树主昵称不能为空');
     const topperType = body.topperType !== undefined ? body.topperType : req.tree.topper_type;
     const theme = body.theme !== undefined ? body.theme : req.tree.theme;
     if (!TOPPER_TYPES.includes(topperType)) return fail(res, 400, '树顶挂件不合法');
     if (!THEME_TYPES.includes(theme)) return fail(res, 400, '冬夜皮肤不合法');
     const prompt = sanitizeText(typeof body.prompt === 'string' ? body.prompt : req.tree.prompt || '', config.limits.promptMax);
-    stmts.updateTreeLook.run(topperType, prompt, theme, code);
+    stmts.updateTreeLook.run(ownerName, topperType, prompt, theme, code);
     changed = true;
   }
 
   if (body.passcode !== undefined) {
+    const now = Date.now();
+    if (req.tree.locked_until && new Date(req.tree.locked_until).getTime() > now) {
+      return fail(res, 423, '尝试次数过多，请 1 小时后再试');
+    }
+    const oldPasscode = String(body.oldPasscode ?? '').trim();
     const passcode = String(body.passcode ?? '').trim();
-    if (!PASSCODE_RE.test(passcode)) return fail(res, 400, '口令需为 4~6 位数字');
+    if (!PASSCODE_RE.test(oldPasscode)) return fail(res, 400, '请输入当前正在使用的原口令');
+    if (!PASSCODE_RE.test(passcode)) return fail(res, 400, '新口令需为 4~6 位数字');
+    if (!verifyPasscode(oldPasscode, req.tree.passcode_hash)) {
+      const fails = Number(req.tree.fail_count || 0) + 1;
+      if (fails >= 5) {
+        stmts.recordVerifyFail.run(0, new Date(now + 60 * 60 * 1000).toISOString(), code);
+        return fail(res, 423, '原口令连续错误过多，请 1 小时后再试');
+      }
+      stmts.recordVerifyFail.run(fails, null, code);
+      return fail(res, 403, `原口令不对，再想想～（还有 ${5 - fails} 次机会）`);
+    }
+    if (oldPasscode === passcode) return fail(res, 400, '新口令不能与原口令相同');
     // 轮换 token：旧 token 立即失效，防止 token 泄露后仍能长期控制树
     newOwnerToken = generateOwnerToken();
     stmts.rotatePasscode.run(hashPasscode(passcode), newOwnerToken, code);
@@ -645,5 +707,5 @@ treesRouter.patch('/trees/:code', loadTree, (req, res) => {
 });
 
 function countMessages(treeCode) {
-  return stmts.listMessages.all(treeCode).length;
+  return stmts.countMessages.get(treeCode).n;
 }

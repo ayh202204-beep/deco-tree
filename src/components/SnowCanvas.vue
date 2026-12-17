@@ -15,6 +15,14 @@ let h = 0;
 let dpr = 1;
 let flakes = [];
 let last = 0;
+// 点击圣诞树时的短促阵风（>0 时加速下落并略带横风，随时间指数衰减）
+let gustBoost = 0;
+
+function gust() {
+  gustBoost = 1.4;
+}
+
+defineExpose({ gust });
 
 function resize() {
   const canvas = canvasRef.value;
@@ -49,23 +57,32 @@ function tick(now) {
   if (!running) return;
   const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
   last = now;
+  if (gustBoost > 0.01) {
+    gustBoost *= Math.exp(-dt * 2.1);
+  } else {
+    gustBoost = 0;
+  }
+  const speedMul = 1 + gustBoost;
+  const windAdd = gustBoost * 26;
   ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#ffffff';
   for (let i = 0; i < flakes.length; i += 1) {
     const f = flakes[i];
-    f.y += f.vy * dt;
-    f.phase += dt * 1.2;
-    f.x += (f.vx + Math.sin(f.phase) * f.swing) * dt;
+    f.y += f.vy * speedMul * dt;
+    f.phase += dt * (1.2 + gustBoost);
+    f.x += (f.vx + windAdd + Math.sin(f.phase) * f.swing) * dt;
     if (f.y > h + 8) {
       flakes[i] = spawn(false);
       continue;
     }
     if (f.x < -10) f.x = w + 10;
     if (f.x > w + 10) f.x = -10;
+    ctx.globalAlpha = f.alpha;
     ctx.beginPath();
     ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(255,255,255,${f.alpha})`;
     ctx.fill();
   }
+  ctx.globalAlpha = 1;
   raf = requestAnimationFrame(tick);
 }
 

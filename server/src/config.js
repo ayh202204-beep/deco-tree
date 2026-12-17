@@ -26,6 +26,9 @@ export const config = {
   host: process.env.HOST || '127.0.0.1',
   // 位于 Cloudflare Tunnel 之后，取 X-Forwarded-For 的第一跳作为真实 IP
   trustProxy: process.env.TRUST_PROXY === 'false' ? false : Number(process.env.TRUST_PROXY || 1),
+  // Cloudflare Tunnel 会带上 CF-Connecting-IP（真实访客 IP）。服务只监听 127.0.0.1、
+  // 只能经由 Tunnel 访问时它不可伪造；若改为直接对公网暴露，务必设为 false
+  trustCfHeader: process.env.TRUST_CF_HEADER !== 'false',
   dbPath: process.env.DB_PATH
     ? path.resolve(SERVER_ROOT, process.env.DB_PATH)
     : path.join(SERVER_ROOT, 'data', 'data.db'),
@@ -39,7 +42,9 @@ export const config = {
     contentMax: 2000,
     senderNameMax: 12,
     ownerNameMax: 12,
+    // 每页 15 个槽位，挂满自动开下一页；maxPages 封顶防止刷库
     slotCount: 15,
+    maxPages: Math.max(1, Math.min(100, Number(process.env.MAX_PAGES || 20))),
     maxImages: 3,
     imageMaxBytes: 5 * 1024 * 1024,
     voiceMaxBytes: 5 * 1024 * 1024,

@@ -222,10 +222,16 @@ const patchNoAuth = await api('PATCH', `/api/trees/${treeCode}`, { body: { toppe
 check('未带 token 修改树返回 403', patchNoAuth.status === 403, `${patchNoAuth.status}`);
 const patchTopper = await api('PATCH', `/api/trees/${treeCode}`, { token: ownerToken, body: { topperType: 'hat' } });
 check('树主更换树顶返回 200', patchTopper.status === 200 && patchTopper.body?.tree?.topperType === 'hat', JSON.stringify(patchTopper.body));
-const patchPass = await api('PATCH', `/api/trees/${treeCode}`, { token: ownerToken, body: { passcode: '8899' } });
+const patchPassNoOld = await api('PATCH', `/api/trees/${treeCode}`, { token: ownerToken, body: { passcode: '8899' } });
+check('改口令未传原口令返回 400', patchPassNoOld.status === 400, `${patchPassNoOld.status}`);
+const patchPassWrongOld = await api('PATCH', `/api/trees/${treeCode}`, { token: ownerToken, body: { oldPasscode: '0000', passcode: '8899' } });
+check('改口令原口令错误返回 403', patchPassWrongOld.status === 403, `${patchPassWrongOld.status}`);
+const patchPassSame = await api('PATCH', `/api/trees/${treeCode}`, { token: ownerToken, body: { oldPasscode: '1234', passcode: '1234' } });
+check('新旧口令相同返回 400', patchPassSame.status === 400, `${patchPassSame.status}`);
+const patchPass = await api('PATCH', `/api/trees/${treeCode}`, { token: ownerToken, body: { oldPasscode: '1234', passcode: '8899' } });
 const rotatedToken = patchPass.body?.ownerToken;
 check(
-  '树主修改口令返回 200 并轮换 token',
+  '验证原口令通过后修改口令返回 200 并轮换 token',
   patchPass.status === 200 && typeof rotatedToken === 'string' && rotatedToken !== ownerToken,
   JSON.stringify(patchPass.body)
 );
@@ -354,6 +360,124 @@ const replyNoAuth = await api('POST', `/api/trees/${featCode}/messages/${mFull.b
 check('非树主回信返回 403', replyNoAuth.status === 403, `${replyNoAuth.status}`);
 const replyLocked = await api('POST', `/api/trees/${featCode}/messages/${mFull.body.message.id}/reply`, { token: featToken, body: { reaction: 'hug' } });
 check('未解锁时树主不能回信', replyLocked.status === 423, `${replyLocked.status}`);
+
+// 7.8 Cloudflare 真实 IP：优先认 CF-Connecting-IP
+const cfTree = await api('POST', '/api/trees', {
+  body: { ownerName: 'CF测试', passcode: '1234' },
+  headers: { 'x-forwarded-for': uniqueIp() },
+});
+const cfCode = cfTree.body?.treeCode;
+const cfIp = uniqueIp();
+let cfLimited = false;
+for (let i = 0; i < 11; i += 1) {
+  // 每次换不同的 XFF，但 CF 头相同 → 仍应按同一访客计数
+  const r = await api('POST', `/api/trees/${cfCode}/messages`, {
+    body: { slotIndex: i, senderName: 'cf', ornamentType: 'gift', content: `cf${i}` },
+    headers: { 'x-forwarded-for': uniqueIp(), 'cf-connecting-ip': cfIp },
+  });
+  if (r.status === 429) cfLimited = true;
+}
+check('同一 CF-Connecting-IP 换 XFF 仍在第 11 次被限流', cfLimited);
+const sharedXff = uniqueIp();
+let cfFalsePositive = false;
+for (let i = 0; i < 12; i += 1) {
+  // 模拟 Tunnel：XFF 全是同一个本地地址，但 CF 头各不相同 → 不应误限流
+  const r = await api('GET', `/api/trees/${cfCode}`, { headers: { 'x-forwarded-for': sharedXff, 'cf-connecting-ip': uniqueIp() } });
+  if (r.status === 429) cfFalsePositive = true;
+}
+const cfPosts = [];
+// 上面第 11 次（slot 10）被限流没挂上；从 10 开始连挂 12 个，超过单 IP 上限也不应被误伤
+for (let i = 0; i < 12; i += 1) {
+  const r = await api('POST', `/api/trees/${cfCode}/messages`, {
+    body: { slotIndex: 10 + i, senderName: 'cf2', ornamentType: 'gift', content: `x${i}` },
+    headers: { 'x-forwarded-for': sharedXff, 'cf-connecting-ip': uniqueIp() },
+  });
+  cfPosts.push(r.status);
+}
+check('同一出口不同 CF 访客互不影响', !cfFalsePositive && cfPosts.every((s) => s === 201), JSON.stringify(cfPosts));
+const badCf = await api('GET', `/api/trees/${cfCode}`, { headers: { 'cf-connecting-ip': 'not-an-ip' } });
+check('非法 CF-Connecting-IP 被忽略并正常响应', badCf.status === 200, `${badCf.status}`);
+
+// 7.9 满 15 个自动翻页
+const pgTree = await api('POST', '/api/trees', {
+  body: { ownerName: '翻页测试', passcode: '1234' },
+  headers: { 'x-forwarded-for': uniqueIp() },
+});
+const pgCode = pgTree.body?.treeCode;
+const pgInit = await api('GET', `/api/trees/${pgCode}`);
+check(
+  'GET 返回分页参数 slotsPerPage / maxSlots / pageCount',
+  pgInit.body?.slotsPerPage === 15 && pgInit.body?.maxSlots >= 30 && pgInit.body?.pageCount === 1 && pgInit.body?.openSlots === 15,
+  JSON.stringify({ s: pgInit.body?.slotsPerPage, m: pgInit.body?.maxSlots, p: pgInit.body?.pageCount, o: pgInit.body?.openSlots })
+);
+const early = await api('POST', `/api/trees/${pgCode}/messages`, {
+  body: { slotIndex: 15, senderName: '抢跑', ornamentType: 'gift', content: 'hi' },
+  headers: { 'cf-connecting-ip': uniqueIp() },
+});
+check('第 1 页未挂满时不能挂第 2 页', early.status === 400, `${early.status}`);
+const fillStatus = [];
+for (let i = 0; i < 15; i += 1) {
+  const r = await api('POST', `/api/trees/${pgCode}/messages`, {
+    body: { slotIndex: i, senderName: `友${i}`, ornamentType: 'ball', content: `第${i}个` },
+    headers: { 'cf-connecting-ip': uniqueIp() },
+  });
+  fillStatus.push(r.status);
+}
+check('挂满第 1 页 15 个', fillStatus.every((s) => s === 201), JSON.stringify(fillStatus));
+const pgFull = await api('GET', `/api/trees/${pgCode}`);
+check('挂满后 pageCount=2、openSlots=30', pgFull.body?.pageCount === 2 && pgFull.body?.openSlots === 30, JSON.stringify({ p: pgFull.body?.pageCount, o: pgFull.body?.openSlots }));
+const p2 = await api('POST', `/api/trees/${pgCode}/messages`, {
+  body: { slotIndex: 15, senderName: '第二页', ornamentType: 'gift', content: '翻页啦' },
+  headers: { 'cf-connecting-ip': uniqueIp() },
+});
+check('挂满后可挂第 2 页（slotIndex=15）', p2.status === 201 && p2.body?.message?.slotIndex === 15, `${p2.status} ${JSON.stringify(p2.body)}`);
+const skip = await api('POST', `/api/trees/${pgCode}/messages`, {
+  body: { slotIndex: 30, senderName: '跳页', ornamentType: 'gift', content: 'hi' },
+  headers: { 'cf-connecting-ip': uniqueIp() },
+});
+check('不能跳过第 2 页直接挂第 3 页', skip.status === 400, `${skip.status}`);
+const weird = [];
+for (const s of [-1, 99999, 1.5, '3a']) {
+  const r = await api('POST', `/api/trees/${pgCode}/messages`, {
+    body: { slotIndex: s, senderName: 'x', ornamentType: 'gift', content: 'hi' },
+    headers: { 'cf-connecting-ip': uniqueIp() },
+  });
+  weird.push(r.status);
+}
+check('负数 / 超上限 / 小数 / 非数字槽位均返回 400', weird.every((s) => s === 400), JSON.stringify(weird));
+
+// 7.10 树主改昵称 + 访客解锁前撤回 + 动态 OG/CSP 安全校验
+const patchNameBad = await api('PATCH', `/api/trees/${featCode}`, { token: featToken, body: { ownerName: '   ' } });
+check('树主改空昵称返回 400', patchNameBad.status === 400, `${patchNameBad.status}`);
+const patchNameOk = await api('PATCH', `/api/trees/${featCode}`, { token: featToken, body: { ownerName: '小鹿&"2026"' } });
+check('树主修改昵称返回 200', patchNameOk.status === 200 && patchNameOk.body?.tree?.ownerName === '小鹿&"2026"', JSON.stringify(patchNameOk.body));
+
+// 访客解锁前撤回（凭 receiptToken）
+const wdNoToken = await api('DELETE', `/api/trees/${featCode}/messages/${mFull.body.message.id}/mine`);
+check('无回执凭证撤回返回 403', wdNoToken.status === 403, `${wdNoToken.status}`);
+const wdWrongToken = await api('DELETE', `/api/trees/${featCode}/messages/${mFull.body.message.id}/mine`, {
+  headers: { 'x-receipt-token': '0'.repeat(32) },
+});
+check('错误回执凭证撤回返回 403', wdWrongToken.status === 403, `${wdWrongToken.status}`);
+const wdOk = await api('DELETE', `/api/trees/${featCode}/messages/${mFull.body.message.id}/mine`, {
+  headers: { 'x-receipt-token': receipt },
+});
+check('解锁前凭正确回执撤回返回 200', wdOk.status === 200 && wdOk.body?.deletedId === mFull.body.message.id, `${wdOk.status}`);
+const wdAgain = await api('DELETE', `/api/trees/${featCode}/messages/${mFull.body.message.id}/mine`, {
+  headers: { 'x-receipt-token': receipt },
+});
+check('已撤回挂件再次撤回返回 404', wdAgain.status === 404, `${wdAgain.status}`);
+
+// 动态注入 <title> / og:title HTML 转义 + CSP 响应头检查
+const htmlRes = await fetch(`${BASE}/t/${featCode}`);
+const htmlText = await htmlRes.text();
+const csp = htmlRes.headers.get('content-security-policy') || '';
+check('响应包含安全的 CSP 头并放行 data/blob 图片与媒体', csp.includes("img-src 'self' data: blob:") && csp.includes("media-src 'self' blob:"), csp);
+check(
+  'GET /t/:code 动态注入并转义了树主昵称（防反射 XSS）',
+  htmlText.includes('<title>小鹿&amp;&quot;2026&quot; 的圣诞树') && !htmlText.includes('小鹿&"2026"'),
+  htmlText.match(/<title>[^<]*<\/title>/)?.[0] || 'no-title'
+);
 
 // 8. 异常路径
 const notFound = await api('GET', '/api/trees/000000');

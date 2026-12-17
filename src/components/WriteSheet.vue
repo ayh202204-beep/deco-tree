@@ -13,6 +13,11 @@
           </header>
 
           <div class="sheet-body">
+            <div v-if="draftRestored" class="draft-bar">
+              <span>已为你恢复上次未发出的草稿</span>
+              <button type="button" class="draft-clear" @click="resetDraftFields">清空重写</button>
+            </div>
+
             <div v-if="prompt" class="prompt-box">
               <span class="prompt-tag">TA 想问</span>
               <p class="prompt-text">{{ prompt }}</p>
@@ -41,7 +46,7 @@
                   :class="{ active: ornamentType === o.id }"
                   @click="ornamentType = o.id"
                 >
-                  <span class="orn-pick-img"><img :src="o.art" :alt="o.name" /></span>
+                  <span class="orn-pick-img"><img :src="o.art" :alt="o.name" loading="lazy" decoding="async" /></span>
                   <span class="orn-pick-name">{{ o.name }}</span>
                 </button>
               </div>
@@ -132,7 +137,7 @@
             <section class="field">
               <div class="field-row">
                 <label class="field-label">配图（选填）</label>
-                <span class="counter">{{ images.length }}/{{ MAX_IMAGES }} · 单张 ≤5MB</span>
+                <span class="counter">{{ compressing ? '正在压缩大图…' : `${images.length}/${MAX_IMAGES} · 原图自动压缩` }}</span>
               </div>
               <div class="img-row">
                 <div v-for="(img, i) in images" :key="img.preview" class="img-thumb">
@@ -143,16 +148,17 @@
                   v-if="images.length < MAX_IMAGES"
                   type="button"
                   class="img-add"
+                  :disabled="compressing"
                   @click="fileInputRef?.click()"
                 >
-                  <span class="img-add-plus">+</span>
-                  <span>添加图片</span>
+                  <span class="img-add-plus">{{ compressing ? '…' : '+' }}</span>
+                  <span>{{ compressing ? '处理中' : '添加图片' }}</span>
                 </button>
                 <input
                   ref="fileInputRef"
                   class="file-input"
                   type="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  accept="image/*"
                   multiple
                   @change="onPickFiles"
                 />
@@ -240,6 +246,9 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { ORNAMENT_GROUPS, ornamentsOfGroup } from '../lib/ornaments.js';
 import { PAPERS } from '../lib/papers.js';
+import { compressImageFile } from '../lib/image.js';
+import { clearWriteDraft, getWriteDraft, saveWriteDraft } from '../lib/store.js';
+import { duckMusic, unduckMusic } from '../lib/music.js';
 
 const MAX_IMAGES = 3;
 const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
@@ -265,6 +274,8 @@ const props = defineProps({
   prompt: { type: String, default: '' },
   // 本机种过的树号：有则允许访客留下树号邀回访
   myTreeCode: { type: String, default: '' },
+  // 当前树号：用于按树自动暂存草稿
+  treeCode: { type: String, default: '' },
 });
 
 const emit = defineEmits(['update:modelValue', 'submit']);
@@ -279,6 +290,8 @@ const textareaRef = ref(null);
 const fileInputRef = ref(null);
 const images = ref([]);
 const imgError = ref('');
+const compressing = ref(false);
+const draftRestored = ref(false);
 
 /* ---------- 信纸 / 点歌 ---------- */
 const paper = ref('kraft');
@@ -322,6 +335,7 @@ async function startRecording() {
   voice.error = '';
   try {
     mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    duckMusic('record');
     const mime = pickMime();
     mediaRecorder = new window.MediaRecorder(mediaStream, mime ? { mimeType: mime } : undefined);
     const chunks = [];
@@ -370,6 +384,7 @@ function stopRecording() {
 
 function releaseStream() {
   clearInterval(voiceTimer);
+  unduckMusic('record');
   if (mediaStream) {
     for (const track of mediaStream.tracks) track.stop();
   }
@@ -414,30 +429,42 @@ function clearImages() {
   imgError.value = '';
 }
 
-function onPickFiles(e) {
+async function onPickFiles(e) {
   const files = Array.from(e.target.files || []);
   e.target.value = '';
   if (!files.length) return;
   imgError.value = '';
   const remain = MAX_IMAGES - images.value.length;
   const accepted = [];
-  for (const f of files) {
-    if (images.value.length + accepted.length >= MAX_IMAGES) {
-      imgError.value = `最多上传 ${MAX_IMAGES} 张图片`;
-      break;
+  compressing.value = true;
+  try {
+    for (const rawFile of files) {
+      if (images.value.length + accepted.length >= MAX_IMAGES) {
+        imgError.value = `最多上传 ${MAX_IMAGES} 张图片`;
+        break;
+      }
+      let f = rawFile;
+      try {
+        f = await compressImageFile(rawFile);
+      } catch (err) {
+        imgError.value = err?.message || '图片处理失败，换一张试试';
+        continue;
+      }
+      if (!ALLOWED_TYPES.includes(f.type)) {
+        imgError.value = '只支持 jpg / png / webp / gif 图片';
+        continue;
+      }
+      if (f.size > IMAGE_MAX_BYTES) {
+        imgError.value = '压缩后仍超过 5MB，请换一张图片';
+        continue;
+      }
+      accepted.push({ file: f, preview: URL.createObjectURL(f) });
     }
-    if (!ALLOWED_TYPES.includes(f.type)) {
-      imgError.value = '只支持 jpg / png / webp / gif 图片';
-      continue;
-    }
-    if (f.size > IMAGE_MAX_BYTES) {
-      imgError.value = '单张图片不能超过 5MB';
-      continue;
-    }
-    accepted.push({ file: f, preview: URL.createObjectURL(f) });
+    if (accepted.length > remain) accepted.length = remain;
+    images.value = [...images.value, ...accepted];
+  } finally {
+    compressing.value = false;
   }
-  if (accepted.length > remain) accepted.length = remain;
-  images.value = [...images.value, ...accepted];
 }
 
 function removeImage(i) {
@@ -508,23 +535,85 @@ function onKeydown(e) {
   if (e.key === 'Escape') requestClose();
 }
 
+function resetDraftFields() {
+  ornamentType.value = 'ball';
+  ornGroup.value = 'xmas';
+  anonymous.value = false;
+  content.value = '';
+  paper.value = 'kraft';
+  songOpen.value = false;
+  songTitle.value = '';
+  songArtist.value = '';
+  songLyric.value = '';
+  fromTree.value = false;
+  draftRestored.value = false;
+  clearWriteDraft(props.treeCode);
+}
+
+function persistDraftNow() {
+  if (!props.treeCode) return;
+  const hasAnything =
+    Boolean(content.value.trim()) ||
+    Boolean(songTitle.value.trim()) ||
+    Boolean(songArtist.value.trim()) ||
+    Boolean(songLyric.value.trim());
+  if (!hasAnything) {
+    clearWriteDraft(props.treeCode);
+    return;
+  }
+  saveWriteDraft(props.treeCode, {
+    ornamentType: ornamentType.value,
+    ornGroup: ornGroup.value,
+    paper: paper.value,
+    anonymous: anonymous.value,
+    content: content.value,
+    songTitle: songTitle.value,
+    songArtist: songArtist.value,
+    songLyric: songLyric.value,
+    fromTree: fromTree.value,
+  });
+}
+
+watch(
+  [ornamentType, ornGroup, paper, anonymous, content, songTitle, songArtist, songLyric, fromTree],
+  () => {
+    if (props.modelValue) persistDraftNow();
+  }
+);
+
 watch(
   () => props.modelValue,
   async (open) => {
     if (open) {
-      ornamentType.value = 'ball';
-      ornGroup.value = 'xmas';
-      anonymous.value = false;
-      content.value = '';
       clearImages();
-      paper.value = 'kraft';
-      songOpen.value = false;
-      songTitle.value = '';
-      songArtist.value = '';
-      songLyric.value = '';
       clearVoice();
       voiceOpen.value = false;
-      fromTree.value = false;
+      const saved = getWriteDraft(props.treeCode);
+      if (saved && (saved.content || saved.songTitle)) {
+        ornamentType.value = saved.ornamentType || 'ball';
+        ornGroup.value = saved.ornGroup || 'xmas';
+        anonymous.value = Boolean(saved.anonymous);
+        content.value = saved.content || '';
+        paper.value = saved.paper || 'kraft';
+        songTitle.value = saved.songTitle || '';
+        songArtist.value = saved.songArtist || '';
+        songLyric.value = saved.songLyric || '';
+        songOpen.value = Boolean(saved.songTitle || saved.songArtist || saved.songLyric);
+        fromTree.value = Boolean(saved.fromTree);
+        draftRestored.value = true;
+      } else {
+        ornamentType.value = 'ball';
+        ornGroup.value = 'xmas';
+        anonymous.value = false;
+        content.value = '';
+        paper.value = 'kraft';
+        songOpen.value = false;
+        songTitle.value = '';
+        songArtist.value = '';
+        songLyric.value = '';
+        fromTree.value = false;
+        draftRestored.value = false;
+      }
       try {
         senderName.value = localStorage.getItem('deco_sender_name') || '';
       } catch {
@@ -534,7 +623,7 @@ watch(
       bindViewport();
       document.addEventListener('keydown', onKeydown);
       await nextTick();
-      if (!senderName.value) textareaRef.value?.focus();
+      if (!senderName.value && !anonymous.value) textareaRef.value?.focus();
     } else {
       document.removeEventListener('keydown', onKeydown);
       unbindViewport();
@@ -596,12 +685,10 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
   position: fixed;
   inset: 0;
   z-index: 120;
-  background: rgba(2, 8, 24, 0.62);
+  background: rgba(5, 9, 18, 0.74);
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
 }
 
 .sheet {
@@ -616,19 +703,19 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  background: linear-gradient(180deg, #16305c 0%, #0c1f45 58%, #081733 100%);
-  border-radius: 26px 26px 0 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 -18px 60px rgba(0, 0, 0, 0.55);
-  padding: 8px 20px calc(20px + env(safe-area-inset-bottom));
-  animation: sheet-up 0.32s cubic-bezier(0.22, 0.9, 0.3, 1);
+  background: var(--surface);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -12px 36px rgba(0, 0, 0, 0.45);
+  padding: 8px 18px calc(22px + env(safe-area-inset-bottom));
+  animation: sheet-up 0.24s var(--ease);
 }
 
 .sheet-handle {
-  width: 42px;
-  height: 5px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.22);
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-strong);
   margin: 2px auto 12px;
 }
 
@@ -636,48 +723,63 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  margin-bottom: 12px;
+  gap: 12px;
+  margin-bottom: 14px;
 }
 .sheet-eyebrow {
   margin: 0 0 4px;
   font-size: 12px;
-  letter-spacing: 0.08em;
-  color: var(--warm);
-  opacity: 0.9;
+  font-weight: 500;
+  color: var(--text-2);
 }
 .sheet-title {
   margin: 0;
   font-family: var(--font-serif);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 22px;
-  color: var(--cream);
-  text-shadow: 0 0 18px rgba(255, 207, 122, 0.35);
+  color: var(--text);
 }
 .close-btn {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
+  margin: -4px -4px 0 0;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: var(--cream-dim);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--text-2);
   font-size: 14px;
   line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.close-btn:active {
+  transform: scale(0.95);
+  opacity: 0.8;
+}
+
+.sheet-body {
+  display: block;
 }
 
 .field {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 .field-label {
   display: block;
   font-size: 13px;
-  color: var(--cream-dim);
+  font-weight: 500;
+  color: var(--text-2);
   margin-bottom: 8px;
 }
 .field-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 .field-row .field-label {
   margin-bottom: 0;
@@ -686,79 +788,81 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
 .seg {
   display: inline-flex;
   padding: 3px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
 }
 .seg-btn {
-  min-width: 56px;
-  height: 28px;
+  min-width: 60px;
+  height: 38px;
   padding: 0 14px;
-  border-radius: 999px;
-  font-size: 12px;
-  color: rgba(255, 244, 220, 0.6);
-  transition: all 0.16s ease;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--text-2);
+  border: 1.5px solid transparent;
+  transition: transform 0.15s ease, opacity 0.15s ease;
 }
 .seg-btn.active {
-  background: linear-gradient(135deg, #ffe1a1, #f5a53f);
-  color: #3a1d08;
-  font-weight: 700;
-  box-shadow: 0 2px 10px rgba(245, 154, 58, 0.35);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
 }
 .anon-note {
   margin: 0;
-  padding: 11px 14px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px dashed rgba(255, 207, 122, 0.38);
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
   font-size: 13px;
-  line-height: 1.5;
-  color: rgba(255, 244, 220, 0.72);
+  line-height: 1.55;
+  color: var(--text-2);
 }
 
 .counter {
   font-size: 12px;
-  color: rgba(255, 244, 220, 0.5);
+  color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
 .counter.near {
-  color: #ff9a8a;
+  color: #e07a6f;
 }
 
 .orn-tabs {
   display: flex;
   gap: 6px;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 .orn-tab {
   flex: 1;
-  height: 28px;
-  border-radius: 14px;
-  font-size: 12px;
-  color: rgba(255, 244, 220, 0.6);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  transition: all 0.16s ease;
+  min-height: 44px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.orn-tab:active {
+  transform: scale(0.98);
 }
 .orn-tab.active {
-  color: var(--warm);
-  background: rgba(255, 207, 122, 0.16);
-  border-color: rgba(255, 207, 122, 0.6);
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  font-weight: 500;
 }
 .orn-row {
   display: grid;
   grid-template-rows: repeat(2, auto);
   grid-auto-flow: column;
-  grid-auto-columns: minmax(58px, 1fr);
-  gap: 6px 8px;
+  grid-auto-columns: minmax(62px, 1fr);
+  gap: 8px;
   overflow-x: auto;
-  padding: 4px 2px 8px;
-  margin: 0 -4px;
+  padding: 2px 2px 6px;
+  margin: 0 -2px;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
-  scroll-behavior: smooth;
-  /* 右侧渐隐，提示可以横向滑动 */
-  -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent 100%);
-  mask-image: linear-gradient(90deg, #000 88%, transparent 100%);
 }
 .orn-row::-webkit-scrollbar {
   display: none;
@@ -770,33 +874,43 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
   flex-direction: column;
   align-items: center;
   gap: 5px;
+  padding: 6px 2px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.orn-pick:active {
+  transform: scale(0.97);
 }
 .orn-pick-img {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
-  background: rgba(255, 255, 255, 0.06);
-  border: 2px solid transparent;
-  transition: all 0.18s ease;
 }
 .orn-pick-img img {
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  display: block;
 }
 .orn-pick-name {
+  max-width: 100%;
   font-size: 11px;
-  color: rgba(255, 244, 220, 0.55);
+  line-height: 1.2;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.orn-pick.active .orn-pick-img {
-  background: rgba(255, 207, 122, 0.16);
-  border-color: var(--warm);
-  box-shadow: 0 0 18px rgba(255, 207, 122, 0.35);
-  transform: scale(1.04);
+.orn-pick.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
 }
 .orn-pick.active .orn-pick-name {
-  color: var(--warm);
+  color: var(--accent);
+  font-weight: 500;
 }
 
 .quick-row {
@@ -805,6 +919,7 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
   overflow-x: auto;
   padding: 8px 2px 2px;
   margin: 0 -2px;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
 }
 .quick-row::-webkit-scrollbar {
@@ -812,20 +927,21 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
 }
 .quick-chip {
   flex: none;
-  height: 30px;
-  padding: 0 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: var(--cream-dim);
-  font-size: 12px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
+  color: var(--text-2);
+  font-size: 13px;
   white-space: nowrap;
-  transition: all 0.16s ease;
+  transition: transform 0.15s ease, opacity 0.15s ease;
 }
 .quick-chip:active {
-  background: rgba(255, 207, 122, 0.18);
-  border-color: rgba(255, 207, 122, 0.6);
-  color: var(--warm);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: scale(0.98);
 }
 
 .img-row {
@@ -835,12 +951,12 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
 }
 .img-thumb {
   position: relative;
-  width: 72px;
-  height: 72px;
-  border-radius: 14px;
+  width: 76px;
+  height: 76px;
+  border-radius: 12px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
 }
 .img-thumb img {
   width: 100%;
@@ -852,33 +968,41 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
   position: absolute;
   right: 4px;
   top: 4px;
-  width: 20px;
-  height: 20px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.6);
-  color: #fff;
-  font-size: 10px;
-  line-height: 20px;
-  text-align: center;
+  background: rgba(11, 18, 32, 0.82);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .img-add {
-  width: 72px;
-  height: 72px;
-  border-radius: 14px;
-  border: 1.5px dashed rgba(255, 255, 255, 0.32);
-  background: rgba(255, 255, 255, 0.04);
-  color: rgba(255, 244, 220, 0.62);
+  width: 76px;
+  height: 76px;
+  border-radius: 12px;
+  border: 1px dashed var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text-2);
   font-size: 11px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2px;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.img-add:active {
+  transform: scale(0.97);
+  opacity: 0.85;
 }
 .img-add-plus {
-  font-size: 22px;
+  font-size: 20px;
   line-height: 1;
-  font-weight: 200;
+  font-weight: 400;
+  color: var(--text);
 }
 .file-input {
   display: none;
@@ -886,115 +1010,122 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
 .img-error {
   margin: 6px 0 0;
   font-size: 12px;
-  color: #ff9a8a;
+  color: #e07a6f;
 }
 
 .text-input,
 .text-area {
+  display: block;
   width: 100%;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 14px;
-  padding: 12px 14px;
+  min-height: 46px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  padding: 11px 14px;
   font-size: 16px; /* iOS 低于 16px 会触发聚焦缩放 */
-  color: var(--cream);
-  transition: border-color 0.18s ease, background 0.18s ease;
+  color: var(--text);
+  transition: border-color 0.16s ease;
 }
 .text-input:focus,
 .text-area:focus {
-  border-color: rgba(255, 207, 122, 0.7);
-  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--accent);
 }
 .text-area {
   resize: none;
   line-height: 1.6;
-  min-height: 96px;
+  min-height: 104px;
 }
 
 /* ---------- 树主提问 ---------- */
 .prompt-box {
-  position: relative;
-  margin: 0 0 14px;
-  padding: 12px 14px 12px 16px;
-  border-radius: 16px;
-  background: rgba(255, 207, 122, 0.1);
-  border: 1px solid rgba(255, 207, 122, 0.3);
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
 }
 .prompt-tag {
-  position: absolute;
-  left: 12px;
-  top: -9px;
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--warm);
-  color: #3a1d08;
-  font-weight: 700;
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent);
+  margin-bottom: 4px;
 }
 .prompt-text {
-  margin: 4px 0 0;
+  margin: 0;
   font-family: var(--font-serif);
-  font-size: 16px;
+  font-size: 15px;
   line-height: 1.55;
-  color: var(--cream);
+  color: var(--text);
 }
 
 /* ---------- 信纸皮肤 ---------- */
 .paper-row {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 .paper-pick {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.paper-pick:active {
+  transform: scale(0.97);
 }
 .paper-swatch {
   width: 100%;
-  height: 46px;
-  border-radius: 12px;
+  height: 42px;
+  border-radius: 8px;
   display: grid;
   place-items: center;
   background: var(--paper-bg);
   color: var(--paper-ink);
   font-family: var(--paper-font);
   font-size: 15px;
-  border: 2px solid transparent;
-  transition: all 0.16s ease;
+  border: 1px solid rgba(0, 0, 0, 0.08);
 }
 .paper-name {
   font-size: 11px;
-  color: rgba(255, 244, 220, 0.55);
+  line-height: 1.2;
+  color: var(--text-2);
 }
-.paper-pick.active .paper-swatch {
-  border-color: var(--warm);
-  box-shadow: 0 0 14px rgba(255, 207, 122, 0.4);
-  transform: scale(1.03);
+.paper-pick.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 .paper-pick.active .paper-name {
-  color: var(--warm);
+  color: var(--accent);
+  font-weight: 500;
 }
 
 /* ---------- 选填扩展：点歌 / 语音 ---------- */
 .extra-toggle {
   width: 100%;
-  height: 46px;
+  min-height: 48px;
   padding: 0 14px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
   display: flex;
   align-items: center;
   gap: 10px;
-  color: var(--cream);
+  color: var(--text);
   font-size: 14px;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.extra-toggle:active {
+  transform: scale(0.99);
 }
 .extra-toggle.open {
-  border-color: rgba(255, 207, 122, 0.5);
-  background: rgba(255, 207, 122, 0.08);
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 .extra-ico {
   width: 16px;
@@ -1009,15 +1140,18 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
   min-width: 0;
   text-align: right;
   font-size: 12px;
-  color: rgba(255, 244, 220, 0.45);
+  color: var(--text-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .extra-arrow {
   font-size: 18px;
-  color: var(--warm);
+  color: var(--text-2);
   line-height: 1;
+}
+.extra-toggle.open .extra-arrow {
+  color: var(--accent);
 }
 .extra-panel {
   display: flex;
@@ -1025,47 +1159,51 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
   gap: 8px;
   margin-top: 10px;
   padding: 12px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px dashed rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
 }
 .extra-input {
-  font-size: 15px;
+  font-size: 16px;
   padding: 10px 12px;
 }
 .extra-lyric {
-  min-height: 60px;
+  min-height: 64px;
   resize: none;
 }
 .voice-panel {
   align-items: stretch;
 }
 .voice-btn {
-  height: 48px;
-  border-radius: 24px;
-  background: rgba(214, 58, 47, 0.18);
-  border: 1px solid rgba(214, 58, 47, 0.45);
-  color: #ffcfc8;
+  min-height: 48px;
+  border-radius: var(--radius);
+  background: rgba(184, 69, 58, 0.14);
+  border: 1px solid rgba(184, 69, 58, 0.42);
+  color: var(--text);
   font-size: 14px;
+  font-weight: 500;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.voice-btn:active {
+  transform: scale(0.985);
 }
 .voice-dot {
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  background: #ff7a6a;
-  box-shadow: 0 0 10px #ff7a6a;
+  background: var(--holly);
 }
 .voice-btn.recording .voice-dot {
   animation: pulse 0.9s ease-in-out infinite;
 }
 @keyframes pulse {
   50% {
-    transform: scale(1.6);
-    opacity: 0.6;
+    transform: scale(1.45);
+    opacity: 0.45;
   }
 }
 .voice-player {
@@ -1073,16 +1211,17 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
   height: 40px;
 }
 .voice-redo {
-  height: 36px;
-  border-radius: 18px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  color: var(--cream-dim);
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--text-2);
   font-size: 13px;
 }
 .field-hint-sm {
   margin: 0;
-  font-size: 11px;
-  color: rgba(255, 244, 220, 0.45);
+  font-size: 12px;
+  color: var(--text-3);
   text-align: center;
 }
 .prompt-note {
@@ -1094,18 +1233,19 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.13);
+  min-height: 46px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
   font-size: 13px;
-  color: var(--cream-dim);
+  color: var(--text-2);
   cursor: pointer;
 }
 .visit-check input {
   width: 18px;
   height: 18px;
-  accent-color: var(--warm);
+  accent-color: var(--accent);
   margin: 0;
   flex: none;
 }
@@ -1116,24 +1256,24 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
   gap: 6px;
   margin: 2px 0 14px;
   font-size: 12px;
-  color: rgba(255, 244, 220, 0.55);
+  color: var(--text-3);
 }
 .lock-ico {
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
   object-fit: contain;
+  opacity: 0.8;
 }
 
 .submit-btn {
   width: 100%;
-  height: 50px;
-  border-radius: 25px;
-  background: linear-gradient(135deg, #ffe1a1 0%, #ffbe55 55%, #f59a3a 100%);
-  color: #3a1d08;
+  height: 48px;
+  border-radius: var(--radius);
+  background: var(--text);
+  color: var(--on-paper);
   font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  box-shadow: 0 10px 26px rgba(245, 154, 58, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  font-weight: 600;
+  letter-spacing: 0.01em;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1141,19 +1281,19 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
   transition: transform 0.15s ease, opacity 0.15s ease;
 }
 .submit-btn:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(0.985);
+  opacity: 0.88;
 }
 .submit-btn:disabled {
   opacity: 0.45;
-  box-shadow: none;
 }
 .spinner {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   border-radius: 50%;
-  border: 2px solid rgba(58, 29, 8, 0.25);
-  border-top-color: #3a1d08;
-  animation: spin 0.8s linear infinite;
+  border: 2px solid rgba(22, 28, 40, 0.24);
+  border-top-color: var(--on-paper);
+  animation: spin 0.75s linear infinite;
 }
 @keyframes spin {
   to {
@@ -1161,9 +1301,30 @@ defineExpose({ close, setOrnament: (id) => (ornamentType.value = id) });
   }
 }
 
+.draft-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  border: 1px solid rgba(214, 180, 124, 0.35);
+  font-size: 12px;
+  color: var(--accent);
+}
+.draft-clear {
+  flex: none;
+  font-size: 12px;
+  color: var(--text);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
 .sheet-fade-enter-active,
 .sheet-fade-leave-active {
-  transition: opacity 0.24s ease;
+  transition: opacity 0.2s ease;
 }
 .sheet-fade-enter-from,
 .sheet-fade-leave-to {

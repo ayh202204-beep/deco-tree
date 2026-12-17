@@ -4,17 +4,33 @@
       <div v-if="visible" class="rm-mask" role="dialog" aria-modal="true" aria-label="我的拆信回执" @click.self="close">
         <div class="rm-card">
           <p class="rm-eyebrow">{{ ownerName }} 的圣诞树</p>
-          <h3 class="rm-title">TA 已拆开并回复了你</h3>
+          <h3 class="rm-title">{{ hasAnyReplied ? 'TA 已拆开并回复了你' : '我挂在这棵树上的祝福' }}</h3>
 
           <ul class="rm-list">
             <li v-for="r in receipts" :key="r.id" class="rm-item" :class="`paper-${r.paper || 'kraft'}`">
               <div class="rm-head">
                 <span class="rm-orn"><img :src="getOrnament(r.ornamentType).art" alt="" /></span>
                 <span class="rm-slot">挂件 #{{ r.slotIndex + 1 }}</span>
+                <button
+                  v-if="!unlocked"
+                  type="button"
+                  class="rm-withdraw"
+                  :disabled="withdrawingId === r.id"
+                  @click="askWithdraw(r)"
+                >
+                  {{ withdrawingId === r.id ? '撤回中…' : '撤回重挂' }}
+                </button>
               </div>
               <p v-if="r.content" class="rm-mine">{{ r.content }}</p>
               <div v-if="r.images && r.images.length" class="rm-imgs">
-                <img v-for="src in r.images" :key="src" :src="src" alt="" />
+                <img
+                  v-for="(src, idx) in r.images"
+                  :key="src"
+                  :src="src"
+                  alt="点击查看原图"
+                  class="rm-thumb"
+                  @click="openPreview(r.images, idx)"
+                />
               </div>
               <div v-if="r.song" class="rm-song"><img class="rm-song-ico" src="/emoji/i_music.png" alt="" />{{ r.song.title }}<span v-if="r.song.artist"> · {{ r.song.artist }}</span></div>
               <audio v-if="r.voiceUrl" :src="r.voiceUrl" controls class="rm-audio"></audio>
@@ -24,7 +40,9 @@
                 <p v-if="r.reply" class="rm-reply-text">{{ r.reply }}</p>
                 <p v-else class="rm-reply-text muted">TA 贴了一个 {{ reaction(r.reaction)?.label }} 的贴纸</p>
               </div>
-              <p v-else class="rm-pending">还没有回应，再等等看～</p>
+              <p v-else class="rm-pending">
+                {{ unlocked ? '平安夜已到，等待树主拆阅回应' : '已封存，平安夜 20:00 送达树主（仅你本机可回看）' }}
+              </p>
             </li>
           </ul>
 
@@ -33,10 +51,13 @@
       </div>
     </transition>
   </teleport>
+
+  <ImageLightbox :images="preview.images" :start-index="preview.index" @close="preview.images = []" />
 </template>
 
 <script setup>
-import { onBeforeUnmount, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, watch } from 'vue';
+import ImageLightbox from './ImageLightbox.vue';
 import { getOrnament } from '../lib/ornaments.js';
 import { getReaction } from '../lib/papers.js';
 
@@ -45,11 +66,26 @@ const props = defineProps({
   // 回执列表（来自 /api/trees/:code/receipts）
   receipts: { type: Array, default: () => [] },
   ownerName: { type: String, default: '' },
+  unlocked: { type: Boolean, default: false },
+  withdrawingId: { type: Number, default: 0 },
 });
 
-const emit = defineEmits(['close']);
+const emit = defineEmits(['close', 'withdraw']);
+
+function askWithdraw(r) {
+  if (props.withdrawingId) return;
+  const ok = window.confirm('撤回后这个挂件会从树上取下，文字会保留在草稿中方便你修改重挂。确定撤回吗？');
+  if (ok) emit('withdraw', r);
+}
 
 const reaction = (id) => getReaction(id);
+const hasAnyReplied = computed(() => props.receipts.some((r) => r.replied));
+const preview = reactive({ images: [], index: 0 });
+
+function openPreview(list, index) {
+  preview.images = list || [];
+  preview.index = index || 0;
+}
 
 function close() {
   emit('close');
@@ -72,36 +108,36 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
   position: fixed;
   inset: 0;
   z-index: 145;
-  background: rgba(2, 8, 24, 0.78);
+  background: rgba(5, 9, 18, 0.78);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
-  backdrop-filter: blur(4px);
+  padding: calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));
 }
 .rm-card {
   width: min(100%, 400px);
   max-height: 84dvh;
   display: flex;
   flex-direction: column;
-  border-radius: 24px;
-  background: linear-gradient(180deg, #1a3765 0%, #0d2148 100%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  padding: 22px 18px 16px;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 22px 18px 18px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.52);
 }
 .rm-eyebrow {
   margin: 0 0 4px;
   font-size: 12px;
-  letter-spacing: 0.1em;
-  color: var(--warm);
+  font-weight: 500;
+  color: var(--text-2);
   text-align: center;
 }
 .rm-title {
-  margin: 0 0 14px;
+  margin: 0 0 16px;
   font-family: var(--font-serif);
   font-size: 20px;
-  color: var(--cream);
+  font-weight: 600;
+  color: var(--text);
   text-align: center;
 }
 .rm-list {
@@ -112,15 +148,17 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
   flex-direction: column;
   gap: 12px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   flex: 1;
 }
 .rm-item {
-  border-radius: 18px;
+  border-radius: var(--radius);
   padding: 14px 16px;
   background: var(--paper-bg);
   color: var(--paper-ink);
   font-family: var(--paper-font);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
 }
 .rm-head {
   display: flex;
@@ -130,18 +168,36 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
   color: var(--paper-sub);
   font-family: var(--font-sans);
 }
+.rm-orn {
+  display: inline-flex;
+  align-items: center;
+}
 .rm-orn img {
   width: 24px;
   height: 24px;
+  object-fit: contain;
 }
 .rm-slot {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  flex: 1;
+}
+.rm-withdraw {
+  flex: none;
   font-size: 11px;
-  letter-spacing: 0.04em;
+  padding: 4px 9px;
+  border-radius: 8px;
+  color: #8f2d24;
+  background: rgba(184, 69, 58, 0.1);
+  border: 1px solid rgba(184, 69, 58, 0.25);
+}
+.rm-withdraw:disabled {
+  opacity: 0.45;
 }
 .rm-mine {
   margin: 0;
   font-size: 15px;
-  line-height: 1.7;
+  line-height: 1.68;
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -156,13 +212,23 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
   height: 72px;
   object-fit: cover;
   border-radius: 10px;
-  border: 2px solid #fff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  cursor: zoom-in;
 }
 .rm-song {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   margin-top: 10px;
   font-size: 13px;
   color: var(--paper-sub);
+  font-family: var(--font-sans);
+}
+.rm-song-ico {
+  width: 13px;
+  height: 13px;
+  object-fit: contain;
+  flex: none;
 }
 .rm-audio {
   width: 100%;
@@ -172,20 +238,15 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
 .rm-reply {
   margin-top: 12px;
   padding: 10px 12px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.55);
-  border: 1px dashed var(--paper-line);
-}
-.rm-song-ico {
-  width: 12px;
-  height: 12px;
-  object-fit: contain;
-  vertical-align: -1px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.56);
+  border: 1px solid var(--paper-line);
 }
 .rm-emoji {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   object-fit: contain;
+  display: block;
 }
 .rm-reply-text {
   margin: 4px 0 0;
@@ -203,17 +264,24 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
 }
 .rm-btn {
   flex: none;
-  height: 44px;
-  border-radius: 22px;
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: var(--cream);
-  font-size: 14px;
-  margin-top: 6px;
+  width: 100%;
+  height: 46px;
+  border-radius: var(--radius);
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 500;
+  margin-top: 10px;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.rm-btn:active {
+  transform: scale(0.985);
+  opacity: 0.85;
 }
 .rm-enter-active,
 .rm-leave-active {
-  transition: opacity 0.24s ease;
+  transition: opacity 0.2s ease;
 }
 .rm-enter-from,
 .rm-leave-to {

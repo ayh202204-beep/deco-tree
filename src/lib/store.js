@@ -44,8 +44,10 @@ export function getMyTrees() {
 }
 
 export function saveMyTree(tree) {
-  const list = readJson(MY_TREES_KEY, []).filter((t) => t.code !== tree.code);
-  list.unshift({ code: tree.code, ownerName: tree.ownerName, topperType: tree.topperType, at: Date.now() });
+  const code = tree?.code || tree?.treeCode;
+  if (!code) return;
+  const list = readJson(MY_TREES_KEY, []).filter((t) => t.code !== code);
+  list.unshift({ code, ownerName: tree.ownerName, topperType: tree.topperType, at: Date.now() });
   writeJson(MY_TREES_KEY, list.slice(0, 10));
 }
 
@@ -86,4 +88,82 @@ export function getMyFirstTreeCode(excludeCode) {
   const list = getMyTrees();
   const hit = list.find((t) => /^\d{6}$/.test(t.code) && t.code !== excludeCode);
   return hit ? hit.code : '';
+}
+
+/* ---------- 树主侧：已拆开的信件 ID（消除未拆呼吸光晕） ---------- */
+const OPENED_PREFIX = 'deco_opened_';
+
+export function getOpenedIds(treeCode) {
+  const arr = readJson(`${OPENED_PREFIX}${treeCode}`, []);
+  return Array.isArray(arr) ? arr : [];
+}
+
+export function markMessageOpened(treeCode, id) {
+  if (!treeCode || !id) return;
+  const set = new Set(getOpenedIds(treeCode));
+  if (set.has(id)) return;
+  set.add(id);
+  writeJson(`${OPENED_PREFIX}${treeCode}`, [...set].slice(-400));
+}
+
+/* ---------- 轻交互彩蛋：左下角小木屋窗户灯光 ---------- */
+const CABIN_KEY = 'deco_cabin_light';
+
+export function getCabinLight() {
+  try {
+    return localStorage.getItem(CABIN_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+export function setCabinLight(on) {
+  try {
+    localStorage.setItem(CABIN_KEY, on ? 'on' : 'off');
+  } catch {
+    /* 忽略 */
+  }
+}
+
+/* ---------- 写祝福草稿自动暂存（按树号隔离，发送成功自动清除） ---------- */
+const DRAFT_PREFIX = 'deco_draft_';
+
+export function getWriteDraft(treeCode) {
+  if (!treeCode) return null;
+  const d = readJson(`${DRAFT_PREFIX}${treeCode}`, null);
+  return d && typeof d === 'object' ? d : null;
+}
+
+export function saveWriteDraft(treeCode, draft) {
+  if (!treeCode) return;
+  writeJson(`${DRAFT_PREFIX}${treeCode}`, { ...draft, at: Date.now() });
+}
+
+export function clearWriteDraft(treeCode) {
+  if (!treeCode) return;
+  try {
+    localStorage.removeItem(`${DRAFT_PREFIX}${treeCode}`);
+  } catch {
+    /* 忽略 */
+  }
+}
+
+export function getReceiptTokenById(treeCode, id) {
+  const hit = getReceipts(treeCode).find((r) => r.id === id);
+  return hit ? hit.token : '';
+}
+
+/* ---------- 串门历史：最近访问过的朋友的圣诞树（最多保留 6 棵） ---------- */
+const VISITED_KEY = 'deco_visited_trees';
+
+export function getVisitedTrees() {
+  return readJson(VISITED_KEY, []);
+}
+
+export function recordVisitedTree(tree) {
+  const code = tree?.code || tree?.treeCode;
+  if (!code || !tree?.ownerName) return;
+  const list = readJson(VISITED_KEY, []).filter((t) => t.code !== code);
+  list.unshift({ code, ownerName: tree.ownerName, at: Date.now() });
+  writeJson(VISITED_KEY, list.slice(0, 6));
 }

@@ -45,3 +45,11 @@ export const SLOTS = RAW.map(([xt, yt], index) => ({
 }));
 
 export const SLOT_COUNT = SLOTS.length;
+
+/** 全局 slotIndex -> { page: 0..N, local: 0..14, slot: SLOTS[local] } */
+export function resolveSlot(slotIndex) {
+  const idx = Math.max(0, Number(slotIndex) || 0);
+  const page = Math.floor(idx / SLOT_COUNT);
+  const local = idx % SLOT_COUNT;
+  return { page, local, slot: SLOTS[local] };
+}

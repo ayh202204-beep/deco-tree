@@ -97,6 +97,7 @@ export const stmts = {
   findTreeByCode: db.prepare('SELECT * FROM trees WHERE tree_code = ?'),
   treeCodeExists: db.prepare('SELECT 1 FROM trees WHERE tree_code = ?'),
   listMessages: db.prepare('SELECT * FROM messages WHERE tree_code = ? ORDER BY slot_index ASC'),
+  countMessages: db.prepare('SELECT COUNT(*) AS n, COALESCE(MAX(slot_index), -1) AS maxSlot FROM messages WHERE tree_code = ?'),
   listAllMedia: db.prepare('SELECT images, voice_url FROM messages'),
   findMessageById: db.prepare('SELECT * FROM messages WHERE id = ? AND tree_code = ?'),
   findMessagesByReceipt: db.prepare(
@@ -111,8 +112,8 @@ export const stmts = {
        @paper, @songTitle, @songArtist, @songLyric, @voiceUrl, @fromTree, @receiptToken, @ipAddress)
   `),
   deleteMessage: db.prepare('DELETE FROM messages WHERE id = ? AND tree_code = ?'),
-  // 树主可改的三项外观：树顶、提问、冬夜皮肤
-  updateTreeLook: db.prepare('UPDATE trees SET topper_type = ?, prompt = ?, theme = ? WHERE tree_code = ?'),
+  // 树主可改的四项外观/资料：昵称、树顶、提问、冬夜皮肤
+  updateTreeLook: db.prepare('UPDATE trees SET owner_name = ?, topper_type = ?, prompt = ?, theme = ? WHERE tree_code = ?'),
   // 改口令时同步轮换 owner_token：旧 token 立即失效
   rotatePasscode: db.prepare(`
     UPDATE trees

@@ -61,14 +61,15 @@ function launch(now) {
 function loop(now) {
   const elapsed = now - startTime;
   if (elapsed > DURATION) {
+    ctx.clearRect(0, 0, width, height);
     emit('done');
     return;
   }
   // 前 3.2 秒密集发射，之后余烬淡出
   if (elapsed < 3200 && now - lastLaunch > 180 + Math.random() * 160) launch(now);
 
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.fillStyle = 'rgba(3, 9, 22, 0.22)';
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
   ctx.fillRect(0, 0, width, height);
   ctx.globalCompositeOperation = 'lighter';
 

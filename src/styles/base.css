@@ -1,13 +1,36 @@
+/*
+ * 设计基调：冬夜里的一张贺卡。
+ * 纸白 + 黄铜色点缀在夜蓝底上；不用渐变按钮、不用发光字、少用毛玻璃，
+ * 用细线、留白和字重拉层级。新样式优先用下面的语义变量。
+ */
 :root {
-  --ink: #071637;
-  --ink-2: #0b2350;
-  --cream: #fff4dc;
-  --cream-dim: rgba(255, 244, 220, 0.78);
-  --warm: #ffcf7a;
-  --warm-2: #ffb347;
-  --red: #d63a2f;
-  --glass: rgba(8, 22, 54, 0.55);
-  --glass-line: rgba(255, 255, 255, 0.16);
+  /* 语义色 */
+  --bg: #0b1220;
+  --surface: #121a2b;
+  --surface-2: #192235;
+  --line: rgba(236, 228, 214, 0.12);
+  --line-strong: rgba(236, 228, 214, 0.22);
+  --text: #ece4d6;
+  --text-2: rgba(236, 228, 214, 0.66);
+  --text-3: rgba(236, 228, 214, 0.42);
+  --accent: #d6b47c;
+  --accent-soft: rgba(214, 180, 124, 0.14);
+  --holly: #b8453a;
+  --on-paper: #161c28;
+  --radius: 14px;
+  --radius-lg: 20px;
+  --ease: cubic-bezier(0.22, 0.8, 0.3, 1);
+
+  /* 旧变量：映射到新色板，老组件自动跟着降饱和 */
+  --ink: #0b1220;
+  --ink-2: #121a2b;
+  --cream: #ece4d6;
+  --cream-dim: rgba(236, 228, 214, 0.72);
+  --warm: #d6b47c;
+  --warm-2: #c39a5c;
+  --red: #b8453a;
+  --glass: rgba(11, 18, 32, 0.72);
+  --glass-line: rgba(236, 228, 214, 0.14);
   --font-serif: 'Songti SC', 'STSong', 'Noto Serif SC', 'Source Han Serif SC', 'SimSun', serif;
   --font-sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
 }
@@ -67,7 +90,65 @@ textarea {
 
 input::placeholder,
 textarea::placeholder {
-  color: rgba(255, 244, 220, 0.38);
+  color: var(--text-3);
+}
+
+/* ============ 通用按钮（新组件统一使用） ============ */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 20px;
+  border-radius: var(--radius);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  transition: opacity 0.15s ease, transform 0.15s ease, background-color 0.15s ease;
+}
+.btn:active {
+  transform: scale(0.985);
+  opacity: 0.86;
+}
+.btn:disabled {
+  opacity: 0.45;
+}
+.btn-primary {
+  background: var(--text);
+  color: var(--on-paper);
+}
+.btn-secondary {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  font-weight: 500;
+}
+.btn-quiet {
+  background: transparent;
+  color: var(--text-2);
+  font-weight: 400;
+}
+.btn-block {
+  width: 100%;
+}
+
+/* 不支持毛玻璃的 WebView：统一退化为高不透明度底色 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    background: rgba(11, 18, 32, 0.9) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* 弹层打开时锁死底层滚动，防止微信里穿透滚动 */
