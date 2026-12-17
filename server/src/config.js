@@ -55,6 +55,9 @@ export const config = {
     songLyricMax: 200,
     replyMax: 200,
     postPerMinute: Number(process.env.RATE_POST_PER_MIN || 10),
-    createPerHour: Number(process.env.RATE_CREATE_PER_HOUR || 20),
+    // 单 IP 每小时建树上限默认 8 棵：既不误伤宿舍/家庭同 Wi-Fi 好友，又能防止恶意脚本刷库
+    createPerHour: Number(process.env.RATE_CREATE_PER_HOUR || 8),
+    readPerMinute: Number(process.env.RATE_READ_PER_MIN || 60),
+    missPer10Min: Number(process.env.RATE_MISS_PER_10MIN || 30),
   },
 };

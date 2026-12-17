@@ -13,17 +13,15 @@
           <p v-if="anonymous" class="sent-note">已隐去署名，TA 拆开时也不会知道是你</p>
 
           <div class="sent-actions">
-            <button class="btn btn-primary btn-block" type="button" @click="goPlant">
+            <button v-if="myTreeCode" class="btn btn-primary btn-block" type="button" @click="goMyTree">
+              回到我的圣诞树
+            </button>
+            <button v-else class="btn btn-primary btn-block" type="button" @click="goPlant">
               我也要种一棵圣诞树
             </button>
-            <div class="sent-row">
-              <button v-if="myTreeCode" class="btn btn-secondary sent-half" type="button" @click="goMyTree">
-                回我的树
-              </button>
-              <button class="btn btn-secondary sent-half" type="button" @click="openPoster">
-                帮 TA 发张海报
-              </button>
-            </div>
+            <button class="btn btn-secondary btn-block sent-sub" type="button" @click="openPoster">
+              帮 TA 发张海报
+            </button>
             <button class="btn btn-quiet sent-stay" type="button" @click="$emit('close')">
               留在这里再看看
             </button>

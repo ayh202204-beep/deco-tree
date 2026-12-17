@@ -232,7 +232,8 @@
               <button v-else-if="myReceipts.length" class="sub-btn" type="button" @click="receiptVisible = true">
                 我的祝福 · {{ myReceipts.length }}
               </button>
-              <router-link class="sub-btn" to="/">我也要种一棵树</router-link>
+              <router-link v-if="myTreeCode" class="sub-btn" :to="`/t/${myTreeCode}`">回到我的树</router-link>
+              <router-link v-else class="sub-btn" to="/">我也要种一棵树</router-link>
               <button class="sub-btn" type="button" @click="posterVisible = true">分享海报</button>
             </template>
           </div>
@@ -558,7 +559,10 @@
             <button class="menu-item" type="button" @click="onToggleMusic">
               <span>八音盒背景乐</span><span class="menu-hint">{{ musicOn ? '开启 ♪' : '关闭' }}</span>
             </button>
-            <button class="menu-item" type="button" @click="goHome">
+            <button v-if="!isOwner && myTreeCode" class="menu-item" type="button" @click="jumpDirect(myTreeCode)">
+              <span>回到我的圣诞树</span><span class="menu-hint">树号 {{ myTreeCode }}</span>
+            </button>
+            <button v-else-if="!isOwner" class="menu-item" type="button" @click="goHome">
               <span>我也要种一棵圣诞树</span><span class="menu-hint">去首页</span>
             </button>
             <button class="menu-close" type="button" @click="menuVisible = false">关闭</button>
@@ -1108,6 +1112,7 @@ function openSendModal() {
 }
 function jumpDirect(target) {
   sendModalVisible.value = false;
+  menuVisible.value = false;
   router.push(`/t/${target}`);
 }
 function onJumpCodeInput(e) {

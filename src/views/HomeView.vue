@@ -8,17 +8,34 @@
         <p class="hero-sub">朋友们把祝福挂上枝头，留言先保密，平安夜 20:00 由你拆开。</p>
       </header>
 
-      <section v-if="myTrees.length" class="card my-card">
-        <p class="card-label">我种过的树</p>
-        <div class="my-list">
-          <router-link v-for="t in myTrees" :key="t.code" class="my-chip" :to="`/t/${t.code}`">
-            <span class="my-chip-name">{{ t.ownerName }} 的树</span>
-            <span class="my-chip-code">No.{{ t.code }}</span>
-          </router-link>
+      <!-- 本机已种过树：软限制拦截重复建树，直接引导回自己的树 -->
+      <section v-if="primaryTree" class="card owned-card">
+        <div class="owned-head">
+          <span class="owned-topper">
+            <img :src="getTopper(primaryTree.topperType).art" width="38" height="38" alt="" />
+          </span>
+          <div class="owned-info">
+            <p class="owned-eyebrow">你已经种过一棵圣诞树啦</p>
+            <h2 class="owned-name">{{ primaryTree.ownerName }} 的圣诞树</h2>
+            <p class="owned-code">专属树号：{{ primaryTree.code }}</p>
+          </div>
+        </div>
+        <p class="owned-hint">昵称、树顶挂件、冬夜皮肤和引导提问，都可以在树内「布置树」里随时修改。</p>
+        <router-link class="btn btn-primary btn-block owned-cta" :to="`/t/${primaryTree.code}`">
+          回到我的圣诞树
+        </router-link>
+        <div v-if="extraTrees.length" class="owned-extra">
+          <p class="owned-extra-label">本机记录的其他圣诞树</p>
+          <div class="my-list">
+            <router-link v-for="t in extraTrees" :key="t.code" class="my-chip" :to="`/t/${t.code}`">
+              <span class="my-chip-name">{{ t.ownerName }} 的树</span>
+              <span class="my-chip-code">No.{{ t.code }}</span>
+            </router-link>
+          </div>
         </div>
       </section>
 
-      <section class="card">
+      <section v-else class="card">
         <p class="card-label">布置我的树</p>
 
         <div class="two-col">
@@ -144,7 +161,7 @@ import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import ToastHost from '../components/ToastHost.vue';
 import { api } from '../lib/api.js';
-import { TOPPERS } from '../lib/ornaments.js';
+import { TOPPERS, getTopper } from '../lib/ornaments.js';
 import { PROMPT_PRESETS, THEMES } from '../lib/themes.js';
 import { getMyTrees, saveMyTree, saveOwnerToken } from '../lib/store.js';
 import { showToast } from '../lib/toast.js';
@@ -162,6 +179,8 @@ const creating = ref(false);
 
 const jumpCode = ref('');
 const myTrees = ref([]);
+const primaryTree = computed(() => myTrees.value[0] || null);
+const extraTrees = computed(() => myTrees.value.slice(1));
 
 onMounted(() => {
   myTrees.value = getMyTrees();
@@ -290,6 +309,73 @@ function goTree() {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   padding: 18px 16px;
+}
+
+.owned-card {
+  padding: 20px 18px;
+}
+.owned-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.owned-topper {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.owned-topper img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+}
+.owned-info {
+  min-width: 0;
+}
+.owned-eyebrow {
+  margin: 0 0 3px;
+  font-size: 12px;
+  color: var(--accent);
+}
+.owned-name {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.owned-code {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.owned-hint {
+  margin: 14px 0 16px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-3);
+}
+.owned-cta {
+  text-decoration: none;
+}
+.owned-extra {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.owned-extra-label {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--text-3);
 }
 
 .my-card {

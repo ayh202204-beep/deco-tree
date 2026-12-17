@@ -55,7 +55,10 @@ export async function compressImageFile(file) {
   }
 
   const longest = Math.max(width, height);
-  if (longest <= MAX_SIDE && file.size <= SKIP_BYTES && ['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+  // JPEG 即使体积小也要走一次 Canvas 重绘，剥离相机 EXIF（GPS 经纬度、拍摄设备等隐私信息）；
+  // 仅对小尺寸 PNG/WebP 跳过重编码。
+  const isJpeg = file.type === 'image/jpeg' || /\.jpe?g$/i.test(file.name || '');
+  if (!isJpeg && longest <= MAX_SIDE && file.size <= SKIP_BYTES && ['image/png', 'image/webp'].includes(file.type)) {
     source.close?.();
     return file;
   }
@@ -85,7 +88,8 @@ export async function compressImageFile(file) {
   canvas.width = 0;
   canvas.height = 0;
 
-  if (!blob || (blob.size >= file.size && file.size <= HARD_MAX_BYTES)) {
+  // 若是 JPEG，即使压缩后体积略增（<=5MB）也返回重绘结果以确保 EXIF 已被彻底清除
+  if (!blob || (!isJpeg && blob.size >= file.size && file.size <= HARD_MAX_BYTES)) {
     return file;
   }
   const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';

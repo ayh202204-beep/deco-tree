@@ -125,6 +125,19 @@ const verifyLimiter = limiter(10 * 60 * 1000, 10, '尝试次数过多，请 10 �
 const uploadLimiter = limiter(10 * 60 * 1000, 20, '传得太快啦，歇一会儿再试～');
 // 回执查询：只持有者自己会查，给个宽松的上限防撞库
 const receiptLimiter = limiter(60 * 1000, 60, '查询太频繁，稍后再试');
+// 查树限流：正常 20 秒静默轮询仅 3 次/分，60 次/分不误伤正常用户，同时挡住高频扫号
+const readTreeLimiter = limiter(60 * 1000, config.limits.readPerMinute, '访问太频繁，歇一会儿再试～');
+// 404 空号探测限流：只对查不到树（404）计数，彻底防批量枚举 6 位树号
+const treeMissLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  limit: config.limits.missPer10Min,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  keyGenerator: clientKey,
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (req, res) => res.statusCode !== 404,
+  handler: json429('查询不存在的树号次数过多，请 10 分钟后再试'),
+});
 
 fs.mkdirSync(config.uploadDir, { recursive: true });
 
@@ -317,7 +330,7 @@ treesRouter.post('/trees', createTreeLimiter, (req, res) => {
 
 /* ---------------- GET /api/trees/:code 查询树 + 已挂挂件 ---------------- */
 
-treesRouter.get('/trees/:code', loadTree, (req, res) => {
+treesRouter.get('/trees/:code', readTreeLimiter, treeMissLimiter, loadTree, (req, res) => {
   const { tree } = req;
   const owner = isOwner(tree, req);
   const unlocked = isUnlocked();

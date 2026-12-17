@@ -479,6 +479,21 @@ check(
   htmlText.match(/<title>[^<]*<\/title>/)?.[0] || 'no-title'
 );
 
+// 7.11 查树 404 防枚举限流（同一 IP 连续猜不存在树号触发 429，不误伤其他 IP）
+const enumIp = uniqueIp();
+let enumLimited = false;
+for (let i = 0; i < 32; i += 1) {
+  const code = String(999000 + i);
+  const r = await api('GET', `/api/trees/${code}`, { headers: { 'cf-connecting-ip': enumIp } });
+  if (r.status === 429) {
+    enumLimited = true;
+    break;
+  }
+}
+check('连续探测不存在树号触发 429 防枚举限流', enumLimited);
+const otherIpOk = await api('GET', `/api/trees/${featCode}`, { headers: { 'cf-connecting-ip': uniqueIp() } });
+check('防枚举限流不误伤正常访客 IP', otherIpOk.status === 200, `${otherIpOk.status}`);
+
 // 8. 异常路径
 const notFound = await api('GET', '/api/trees/000000');
 check('不存在的树返回 404', notFound.status === 404);
